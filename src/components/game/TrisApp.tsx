@@ -5,6 +5,7 @@ import { MiniPiece } from "./MiniPiece";
 import { Icon } from "./Icon";
 import { Launcher, SoundButton } from "./Launcher";
 import { codeLabel } from "@/lib/game/settings";
+import { ResultsScreen } from "./ResultsScreen";
 import { LogoMark } from "./LogoMark";
 import { ChromeOverlays, PlayOverlays, PrefersReducedSync, TouchBar } from "./Overlays";
 
@@ -49,7 +50,7 @@ export function TrisApp() {
   const key = (a: keyof typeof bindings) => bindings[a][0] ? codeLabel(bindings[a][0]) : "—";
   const setOverlay = useTris(s => s.setOverlay);
   return (
-    <div className={`tris-root${ready ? " is-ready" : ""}${settings.reducedMotion ? " motion-reduced" : ""}`}>
+    <div className={`tris-root${ready ? " is-ready" : phase === "over" ? " is-over" : ""}${settings.reducedMotion ? " motion-reduced" : ""}`}>
       <PrefersReducedSync />
       <div className="backdrop" aria-hidden="true" />
       <header className="tris-top" inert={modalOpen} aria-hidden={modalOpen}>
@@ -160,6 +161,7 @@ export function TrisApp() {
       </div>
 
       <TouchBar ctrl={ctrl} />
+      {phase === "over" && <ResultsScreen ctrl={ctrl} />}
       <ChromeOverlays ctrl={ctrl} />
 
     </div>

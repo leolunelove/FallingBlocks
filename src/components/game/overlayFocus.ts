@@ -6,6 +6,7 @@ export function restoreOverlayFocus(previous: HTMLElement | null) {
   if (overlay) return;
   const target = phase === "playing" ? document.querySelector<HTMLCanvasElement>("canvas.playfield")
     : phase === "ready" ? document.querySelector<HTMLButtonElement>(".play-button")
+    : phase === "over" && !previous?.isConnected ? document.querySelector<HTMLElement>(".finish-screen")
     : previous;
   if (target?.isConnected) target.focus({ preventScroll: true });
 }

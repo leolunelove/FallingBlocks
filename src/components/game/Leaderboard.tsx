@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLeaderboard, rememberNickname, savedNickname, type LeaderboardEntry } from "@/lib/game/leaderboard";
 import { formatScore, formatSprintTime, useTris } from "@/lib/game/store";
 import { eligibleForLeaderboard, submitScore } from "@/lib/game/submissions";
-import type { GameMode } from "@/lib/game/types";
+import type { GameMode, RunRecord } from "@/lib/game/types";
 
 export function Leaderboard() {
   const initialMode = useTris(s => s.mode);
@@ -49,32 +49,69 @@ export function Leaderboard() {
   </div>;
 }
 
+export function ResultPosting({ run }: { run: RunRecord }) {
+  const status = useTris(s => s.submissionStatus);
+  const posted = useTris(s => s.postedResult);
+  const session = useTris(s => s.rankedState);
+  const open = useTris(s => s.setOverlay);
+  if (!eligibleForLeaderboard(run)) return null;
+  if (session === "offline") return <span>Leaderboard offline · Saved locally</span>;
+  if (status === "sending") return <span>Posting your result…</span>;
+  if (!posted) return <button type="button" onClick={() => open("submission")}>
+    <Icon name="upload" />{status === "error" ? "Couldn’t post · Try again" : "Post to leaderboard"}<Icon name="right" />
+  </button>;
+
+  const { nickname, rank, improved } = posted;
+  const place = rank ? rank + (["", "st", "nd", "rd"][rank] ?? "th") : null;
+  return <>
+    <button type="button" className="finish-posted" onClick={() => open("submission")} title="Change name">
+      <Icon name="check" /><span>Posted as <strong>{nickname}</strong></span>
+    </button>
+    <button type="button" onClick={() => open("leaderboard")}>
+      {place ? improved ? `${place} worldwide` : `Best is ${place}` : "Outside Top 10"}<Icon name="right" />
+    </button>
+  </>;
+}
+
 export function SubmitScore() {
   const run = useTris(s => s.lastRun);
   const runId = useTris(s => s.rankedRunId);
   const session = useTris(s => s.rankedState);
-  const [nickname, setNickname] = useState(savedNickname);
-  const [editingName, setEditingName] = useState(() => !savedNickname());
   const status = useTris(s => s.submissionStatus);
   const message = useTris(s => s.submissionMessage);
-  const submitted = useTris(s => s.submittedRunId);
-  if (!run || !runId || !eligibleForLeaderboard(run)) return null;
-  const done = submitted === runId || status === "done";
-  return <div className="submit-score">
-    <form onSubmit={e => {
+  const close = useTris(s => s.setOverlay);
+  const [nickname, setNickname] = useState(savedNickname);
+  const [editing] = useState(status === "done");
+  const sending = status === "sending";
+  useEffect(() => {
+    if (!editing && status === "done") close(null);
+  }, [status, editing, close]);
+  if (!run || !runId) return null;
+  const action = editing ? "Change name" : run.mode === "sprint" ? "Post time" : "Post score";
+  return <>
+    <header className="end-run-header"><p className="end-run-mode">Leaderboard</p><h2 id="end-run-title">{action}</h2></header>
+    <form className="submit-score" onKeyDown={e => {
+      if (e.key === "Escape") { e.stopPropagation(); close(null); }
+    }} onSubmit={e => {
       e.preventDefault();
-      if (!done && status !== "sending" && session === "ready") void submitScore(runId, run, nickname);
+      if (nicknameError(nickname)) return;
+      if (editing) {
+        rememberNickname(nickname);
+        close(null);
+      } else if (!sending && session === "ready") {
+        void submitScore(runId, run, nickname);
+      }
     }}>
-      {editingName ? <>
-        <label htmlFor="leaderboard-name">Your leaderboard name</label>
-        <input id="leaderboard-name" value={nickname} onChange={e => { setNickname(e.target.value); rememberNickname(e.target.value); e.currentTarget.setCustomValidity(nicknameError(e.target.value) ?? ""); }} minLength={2} maxLength={16} pattern={"[A-Za-z0-9 _\\-]{2,16}"} title="2–16 letters, numbers, spaces, underscores or hyphens" placeholder="Player name" autoComplete="nickname" required disabled={status === "sending"} />
-        <p className="submission-message">We’ll remember your name on this device.</p>
-      </> : <p className="submission-message">Playing as <strong>{nickname}</strong> · <button type="button" className="text-link" disabled={status === "sending"} onClick={() => setEditingName(true)}>Change name</button></p>}
-      {done ? <p className="submission-message" role="status">{message || "Your result has been posted."}</p> : session === "offline" ? <p className="submission-message" role="status">This run couldn’t connect to the leaderboard. Your local record is saved.</p> : <>
-        {status !== "sending" ? <button className="menu-btn primary" type="submit" disabled={session !== "ready"}>{session === "pending" ? "Connecting…" : status === "error" ? "Try again" : run.mode === "sprint" ? "Post time" : "Post score"}</button> : null}
-        <p className="submission-message" role="status">{message || "Your name and result will be public."}</p>
-      </>}
+      <label htmlFor="leaderboard-name">Your leaderboard name</label>
+      <input id="leaderboard-name" value={nickname} onChange={e => {
+        setNickname(e.target.value);
+        e.currentTarget.setCustomValidity(nicknameError(e.target.value) ?? "");
+      }} minLength={2} maxLength={16} placeholder="Player name" autoComplete="nickname" required disabled={sending} />
+      <p className="submission-message">{editing ? "This name will be used for future runs." : "Your name and result will be public. We’ll remember this name on this device and post future runs automatically."}</p>
+      <p role="status" className="submission-message">{session === "offline" ? "Leaderboard offline. Your result is saved locally." : status === "error" ? message : null}</p>
+      <button className="end-run-primary" type="submit" disabled={session !== "ready" || sending}>
+        {editing ? "Save name" : session === "pending" ? "Connecting…" : sending ? "Posting…" : status === "error" ? "Try again" : action}
+      </button>
     </form>
-    <button type="button" className="text-link" onClick={() => useTris.getState().setOverlay("leaderboard")}>View top 10</button>
-  </div>;
+  </>;
 }

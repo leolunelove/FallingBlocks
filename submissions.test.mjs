@@ -15,7 +15,7 @@ try {
   const values = new Map();
   globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const run = { mode: 'endless', completed: false, score: 200, lines: 0, level: 1, timeMs: 1000, pieces: 12, pps: 12, at: 1, bestCrossMs: null };
-  const reset = id => useTris.getState().patch({ rankedRunId: id, submittedRunId: null, submissionStatus: 'idle', submissionMessage: '' });
+  const reset = id => useTris.getState().patch({ rankedRunId: id, postedResult: null, submittedRunId: null, submissionStatus: 'idle', submissionMessage: '' });
   let calls = [];
   globalThis.fetch = async (_url, options) => {
     calls.push(JSON.parse(options.body));
@@ -36,6 +36,7 @@ try {
   assert.equal(calls.length, 1, 'automatic and manual attempts share one request');
   assert.equal(calls[0].nickname, 'Returning Player');
   assert.equal(useTris.getState().submittedRunId, 'delayed');
+  assert.deepEqual(useTris.getState().postedResult, { nickname: 'Returning Player', rank: 3, improved: true });
   await submitScore('delayed', run, 'Returning Player');
   assert.equal(calls.length, 1, 'completed submissions are not repeated');
   reset('old');
@@ -45,6 +46,7 @@ try {
   reset('new'); finish(); await oldJob;
   assert.equal(calls.at(-1).runId, 'old', 'the original run is posted after restart');
   assert.equal(useTris.getState().submissionStatus, 'idle', 'old responses cannot overwrite the new run');
+  assert.equal(useTris.getState().postedResult, null, 'Do not show a previous rank on replay');
   let attempts = 0;
   globalThis.fetch = async () => { if (++attempts === 1) throw new Error('Offline'); return { ok: true, json: async () => ({ rank: null, improved: false }) }; };
   reset('retry');
@@ -53,6 +55,7 @@ try {
   await submitScore('retry', run, 'Returning Player');
   assert.equal(attempts, 2);
   assert.equal(useTris.getState().submissionStatus, 'done');
+  assert.deepEqual(useTris.getState().postedResult, { nickname: 'Returning Player', rank: null, improved: false });
   reset('sprint');
   autoSubmitScore('sprint', { ...run, mode: 'sprint' }, Promise.resolve());
   autoSubmitScore('sprint', { ...run, score: 0 }, Promise.resolve());

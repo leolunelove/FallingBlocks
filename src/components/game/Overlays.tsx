@@ -42,7 +42,6 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
   const restartKeys = useTris(s => s.settings.bindings.restart);
   const phase = useTris((s) => s.phase);
   const mode = useTris((s) => s.mode);
-  const completed = useTris((s) => s.completed);
   const overlay = useTris((s) => s.overlay);
   const score = useTris((s) => s.score);
   const lines = useTris((s) => s.lines);
@@ -71,31 +70,6 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
             <button type="button" onClick={() => useTris.getState().setOverlay("settings")}>Settings</button>
             <button type="button" onClick={() => ctrl?.quit()}>Back to menu</button>
           </div>
-        </EndRunFrame>
-      ) : null}
-
-      {phase === "over" && overlay === null ? (
-        <EndRunFrame>
-          <header className="end-run-header">
-            <p className="end-run-mode">{mode === "sprint" ? "40-line sprint" : "Endless survival"}</p>
-            <h2 id="end-run-title">{completed ? "Sprint complete" : "Run over"}<span>.</span></h2>
-          </header>
-          <div className="end-run-hero">
-            <p className="end-run-label">{completed ? "Finish time" : "Final score"}</p>
-            <p className="end-run-value">{completed ? formatSprintTime(timeMs) : score.toLocaleString("en-US")}</p>
-            <p className={`end-run-best${newBest ? " is-new" : ""}`}>{newBest ? mode === "sprint" ? "New fastest time" : "New personal best" : mode === "sprint" ? records.sprintBestMs ? `Personal best ${formatSprintTime(records.sprintBestMs)}` : "Clear 40 lines to finish" : `Personal best ${records.highScore.toLocaleString("en-US")}`}</p>
-          </div>
-          <dl className="end-run-stats">
-            <div><dt>Lines</dt><dd>{mode === "sprint" ? `${Math.min(lines, 40)} / 40` : lines}</dd></div>
-            <div><dt>{completed ? "Score" : mode === "sprint" ? "Lines left" : "Level"}</dt><dd>{completed ? score.toLocaleString("en-US") : mode === "sprint" ? Math.max(0, 40 - lines) : level}</dd></div>
-            <div><dt>{completed ? "Pieces" : "Time"}</dt><dd>{completed ? pieces : formatTime(timeMs)}</dd></div>
-          </dl>
-          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}</button>
-          <div className="end-run-secondary">
-            <button type="button" onClick={() => useTris.getState().setOverlay("results")}>Run details</button>
-            <button type="button" onClick={() => ctrl?.quit()}>Change mode</button>
-          </div>
-          <SubmitScore />
         </EndRunFrame>
       ) : null}
 
@@ -175,6 +149,7 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
 
 export const ChromeOverlays = memo(function ChromeOverlays({ ctrl }: { ctrl: Controller | null }) {
   const overlay = useTris((s) => s.overlay);
+  if (overlay === "submission") return <EndRunFrame><SubmitScore /></EndRunFrame>;
   if (overlay === "menu") return <MenuOverlay />;
   if (overlay === "leaderboard") return <Leaderboard />;
   if (overlay === "updates") return <UpdatesOverlay />;
@@ -184,6 +159,16 @@ export const ChromeOverlays = memo(function ChromeOverlays({ ctrl }: { ctrl: Con
 });
 
 const UPDATE_LOG = [
+  {
+    date: "2026-12-13",
+    label: "December 13, 2026",
+    title: "A new finish",
+    changes: [
+      "See your score or Sprint time, three key stats and Play again on a full results screen.",
+      "Beat your personal best to see a trophy build itself from blocks and find out how much you improved.",
+      "Post to the leaderboard from the bottom of the screen. If we remember your name, your result posts automatically and you’ll see your Top 10 rank when you qualify.",
+    ],
+  },
   {
     date: "2026-12-13",
     label: "December 13, 2026",

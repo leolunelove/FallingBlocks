@@ -24,6 +24,7 @@ export function submitScore(runId: string, run: RunRecord, nickname: string, tic
       const result = await postLeaderboardRun(runId, run, nickname);
       update({
         submittedRunId: runId,
+        postedResult: { nickname: nickname.trim(), rank: result.rank, improved: result.improved },
         submissionStatus: "done",
         submissionMessage: result.rank
           ? `${result.improved ? "You made" : "Your best holds"} #${result.rank} in the top 10.`

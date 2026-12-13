@@ -12,6 +12,8 @@ export type HudState = {
   submittedRunId: string | null;
   submissionStatus: "idle" | "sending" | "done" | "error";
   submissionMessage: string;
+  postedResult: { nickname: string; rank: number | null; improved: boolean } | null;
+  previousBest: number | null;
   phase: Phase;
   mode: GameMode;
   completed: boolean;
@@ -57,6 +59,8 @@ export const useTris = create<HudState & Actions>((set, get) => ({
   submittedRunId: null,
   submissionStatus: "idle",
   submissionMessage: "",
+  postedResult: null,
+  previousBest: null,
   phase: "ready",
   mode: "endless",
   completed: false,

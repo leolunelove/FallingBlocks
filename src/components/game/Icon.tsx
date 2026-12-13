@@ -10,6 +10,12 @@ const paths = {
   play: "M6 4.7q0-2 2-1l12 7.3q1.6 1 0 2L8 20.3q-2 1-2-1Z",
   pause: "M8 5v14m8-14v14",
   menu: "M3 8h18M3 16h18",
+  replay: "M3 10a9 9 0 1 1 1 7M3 4v6h6",
+  swap: "M3 8h17l-4-4M21 16H4l4 4",
+  upload: "M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
+  details: "M4 19v-6m7 6V4m7 15V9",
+  check: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.7 12l3 3 5.6-6",
+  right: "M9 5l7 7-7 7",
   close: "M6 6l12 12M18 6 6 18",
 };
 

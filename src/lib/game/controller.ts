@@ -152,6 +152,7 @@ export function createController(opts: {
       useTris.getState().patch({
         phase: "over",
         lastRun: history[0],
+        previousBest: (engine.mode === "sprint" ? rec.sprintBestMs : rec.highScore) || null,
         records,
         history,
         pieces,
@@ -167,7 +168,7 @@ export function createController(opts: {
     }
     if (e.type === "start") {
       const runId = newRunId();
-      useTris.getState().patch({ rankedRunId: runId, rankedState: "pending", lastRun: null, submittedRunId: null, submissionStatus: "idle", submissionMessage: "" });
+      useTris.getState().patch({ rankedRunId: runId, rankedState: "pending", lastRun: null, postedResult: null, previousBest: null, submittedRunId: null, submissionStatus: "idle", submissionMessage: "" });
       rankedTicket = beginLeaderboardRun(runId, engine.mode);
       rankedTicket.then(() => {
         if (running && useTris.getState().rankedRunId === runId) useTris.getState().patch({ rankedState: "ready" });
@@ -291,7 +292,7 @@ export function createController(opts: {
       return;
     }
 
-    if (overlay === "menu" || overlay === "help" || overlay === "settings" || overlay === "leaderboard" || overlay === "updates") {
+    if (overlay && overlay !== "results") {
       if (action === "pause" || e.code === "Escape") {
         e.preventDefault();
         useTris.getState().setOverlay(null);

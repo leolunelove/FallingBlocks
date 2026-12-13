@@ -97,6 +97,7 @@ try {
   ctrl.engine.hardDrop(); advance(4);
   assert.equal(useTris.getState().pieces,1);
   ctrl.restart(); advance(4);
+  globalThis.localStorage.getItem = key => key === '3tris-sprint-records-v1' ? '{"sprintBestMs":52000}' : null;
   ctrl.engine.lines = 38;
   ctrl.engine.timeMs = 45000;
   for (let y = 38; y < 40; y++) {
@@ -106,10 +107,14 @@ try {
   ctrl.engine.hardDrop(); advance(10);
   const finished = useTris.getState();
   assert.equal(finished.newBest,true);
+  assert.equal(finished.previousBest,52000,'Keep the pre-run best for the results comparison');
+  assert.equal(finished.records.sprintBestMs,45000);
   assert.equal(finished.lastRun.pieces,1);
   assert.deepEqual(finished.records.sprintSplitsMs.slice(-2),[45000,45000]);
   ctrl.restart();advance(4);
   assert.equal(useTris.getState().split,null);
+  assert.equal(useTris.getState().previousBest,null);
+  assert.equal(useTris.getState().postedResult,null);
   assert.equal(finished.records.sprintSplitsMs.length,40,'Restart preserves the best splits');
   ctrl.quit(); advance(60);
   const quitPaints = paints; advance(120);
