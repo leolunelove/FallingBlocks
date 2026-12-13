@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { nicknameError } from "@/lib/game/nickname";
 import { useEffect, useRef, useState } from "react";
 import { getLeaderboard, rememberNickname, savedNickname, type LeaderboardEntry } from "@/lib/game/leaderboard";
@@ -28,7 +29,7 @@ export function Leaderboard() {
     }).catch(() => { if (active) setStatus("error"); }).finally(() => clearTimeout(timeout));
     return () => { active = false; clearTimeout(timeout); abort.abort(); };
   }, [mode, refresh]);
-  return <div className="overlay overlay-dim overlay-chrome leaderboard-overlay">
+  return <div className="overlay overlay-dim overlay-chrome leaderboard-overlay" onClick={e => { if (e.target === e.currentTarget) useTris.getState().setOverlay(null); }}>
     <div className="leaderboard-panel" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title" ref={panelRef} onKeyDown={e => {
       if (e.key !== "Tab") return;
       const controls = panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
@@ -37,13 +38,12 @@ export function Leaderboard() {
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }}>
-      <header className="leaderboard-head"><div><p className="ready-eyebrow">WORLDWIDE / TOP 10</p><h2 id="leaderboard-title">Leaderboard</h2></div><button ref={closeRef} type="button" className="text-link" onClick={() => useTris.getState().setOverlay(null)}>Close</button></header>
-      <div className="mode-picker" aria-label="Leaderboard mode">{(["endless", "sprint"] as const).map(m => <button type="button" key={m} aria-pressed={m === mode} onClick={() => setMode(m)}>{m === "endless" ? "Endless" : "40-line sprint"}</button>)}</div>
+      <header className="leaderboard-head"><div><p className="ready-eyebrow">WORLDWIDE / TOP 10</p><h2 id="leaderboard-title">Leaderboard</h2></div><button ref={closeRef} type="button" className="icon-button dialog-close" aria-label="Close" onClick={() => useTris.getState().setOverlay(null)}><Icon name="close" /></button></header>
+      <div className="mode-picker" role="group" aria-label="Leaderboard mode">{(["endless", "sprint"] as const).map(m => <button type="button" key={m} aria-pressed={m === mode} onClick={() => setMode(m)}><Icon name={m} />{m === "endless" ? "Endless" : "40-line sprint"}</button>)}</div>
       <p className="leaderboard-note">{mode === "endless" ? "Highest scores. One personal best per player." : "Fastest finishes. One personal best per player."}</p>
       <div aria-live="polite" className="leaderboard-content">
         {status === "loading" ? <p className="leaderboard-empty">Loading the top 10…</p> : status === "error" ? <div className="leaderboard-empty"><p>Couldn’t load the leaderboard.</p><button type="button" className="menu-btn" onClick={() => setRefresh(n => n + 1)}>Try again</button></div> : entries.length === 0 ? <div className="leaderboard-empty"><strong>The first spot is yours to chase.</strong><p>{mode === "sprint" ? "Finish 40 lines, then post your time." : "Finish a run, then post your score."}</p></div> : <table className="leaderboard-table"><caption className="sr-only">Top 10 {mode === "endless" ? "scores" : "sprint times"}</caption><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">{mode === "endless" ? "Score" : "Time"}</th></tr></thead><tbody>{entries.map((entry, index) => <tr key={entry.id} className={entry.isPlayer ? "is-player" : undefined}><td className="rank-number">{String(index + 1).padStart(2, "0")}</td><th scope="row">{entry.nickname}{entry.isPlayer ? <span className="player-you">You</span> : null}</th><td>{mode === "endless" ? formatScore(entry.score) : formatSprintTime(entry.time_ms)}</td></tr>)}</tbody></table>}
       </div>
-      <p className="leaderboard-foot">Play a run · Set your name · Make the top 10</p>
     </div>
   </div>;
 }
@@ -67,7 +67,7 @@ export function SubmitScore() {
       {editingName ? <>
         <label htmlFor="leaderboard-name">Your leaderboard name</label>
         <input id="leaderboard-name" value={nickname} onChange={e => { setNickname(e.target.value); rememberNickname(e.target.value); e.currentTarget.setCustomValidity(nicknameError(e.target.value) ?? ""); }} minLength={2} maxLength={16} pattern={"[A-Za-z0-9 _\\-]{2,16}"} title="2–16 letters, numbers, spaces, underscores or hyphens" placeholder="Player name" autoComplete="nickname" required disabled={status === "sending"} />
-        <p className="submission-message">Keep it friendly. Your name is remembered here for future runs.</p>
+        <p className="submission-message">We’ll remember your name on this device.</p>
       </> : <p className="submission-message">Playing as <strong>{nickname}</strong> · <button type="button" className="text-link" disabled={status === "sending"} onClick={() => setEditingName(true)}>Change name</button></p>}
       {done ? <p className="submission-message" role="status">{message || "Your result has been posted."}</p> : session === "offline" ? <p className="submission-message" role="status">This run couldn’t connect to the leaderboard. Your local record is saved.</p> : <>
         {status !== "sending" ? <button className="menu-btn primary" type="submit" disabled={session !== "ready"}>{session === "pending" ? "Connecting…" : status === "error" ? "Try again" : run.mode === "sprint" ? "Post time" : "Post score"}</button> : null}

@@ -42,6 +42,7 @@ export const MiniPiece = memo(function MiniPiece({
             y={y + gap / 2}
             width={size - gap}
             height={size - gap}
+            rx={size * .105}
             fill={fill[id]}
           />
         );

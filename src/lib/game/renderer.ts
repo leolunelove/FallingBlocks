@@ -53,7 +53,7 @@ export class Renderer {
   ) {
     const ctx = this.ctx;
     const s = this.cell;
-    const gap = Math.max(1, s * 0.04);
+    const gap = Math.max(1, s * 0.055);
     let px = x * s + gap / 2;
     let py = y * s + gap / 2;
     const pw = s - gap;
@@ -67,19 +67,23 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = alpha;
 
+    const radius = Math.max(1, s * 0.105);
+    ctx.beginPath();
     if (opts.ghost) {
       ctx.strokeStyle = color;
       ctx.lineWidth = Math.max(1, s * 0.06);
-      ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+      ctx.roundRect(px + 1, py + 1, pw - 2, ph - 2, radius);
+      ctx.stroke();
       ctx.fillStyle = color;
       ctx.globalAlpha = alpha * 0.18;
-      ctx.fillRect(px, py, pw, ph);
+      ctx.fill();
       ctx.restore();
       return;
     }
 
     ctx.fillStyle = opts.flash ? mix(color, "#f2eee8", opts.flash) : color;
-    ctx.fillRect(px, py, pw, ph);
+    ctx.roundRect(px, py, pw, ph, radius);
+    ctx.fill();
 
     ctx.restore();
   }
@@ -93,7 +97,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = "#181c29";
+    ctx.fillStyle = "#111329";
     ctx.fillRect(0, 0, w, h);
 
     // Recessed well vignette
@@ -109,7 +113,7 @@ export class Renderer {
 
     if (settings.gridVisible) {
       ctx.beginPath();
-      ctx.strokeStyle = "rgba(185,184,245,0.045)";
+      ctx.strokeStyle = "rgba(185,184,245,0.071)";
       ctx.lineWidth = 1;
       for (let x = 1; x < COLS; x++) {
         ctx.moveTo(x * s + 0.5, 0);
@@ -172,7 +176,7 @@ export class Renderer {
           if (c.y < HIDDEN_ROWS) continue;
           this.drawCell(c.x, c.y - HIDDEN_ROWS, mix(fill[p.id], "#deddfb", 0.3), {
             ghost: true,
-            alpha: Math.min(1, ghostOpacity * 1.9),
+            alpha: Math.min(1, ghostOpacity * 2.6),
           });
         }
       }

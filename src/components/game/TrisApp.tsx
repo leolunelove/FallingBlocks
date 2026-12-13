@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createController, type Controller } from "@/lib/game/controller";
 import { formatScore, formatTime, formatSprintTime, useTris } from "@/lib/game/store";
 import { MiniPiece } from "./MiniPiece";
+import { Icon } from "./Icon";
+import { Launcher, SoundButton } from "./Launcher";
+import { codeLabel } from "@/lib/game/settings";
 import { LogoMark } from "./LogoMark";
 import { ChromeOverlays, PlayOverlays, PrefersReducedSync, TouchBar } from "./Overlays";
 
@@ -38,28 +41,40 @@ export function TrisApp() {
 
   const nextShown = settings.showNext ? next.slice(0, settings.nextCount) : [];
 
+  const ready = phase === "ready";
+  const modalOpen = !!overlay || phase === "paused" || phase === "over";
+  const { bindings } = settings;
+  const key = (a: keyof typeof bindings) => bindings[a][0] ? codeLabel(bindings[a][0]) : "—";
+  const setOverlay = useTris(s => s.setOverlay);
   return (
-    <div className={`tris-root${phase === "ready" ? " is-ready" : ""}${settings.reducedMotion ? " motion-reduced" : ""}`}>
+    <div className={`tris-root${ready ? " is-ready" : ""}${settings.reducedMotion ? " motion-reduced" : ""}`}>
       <PrefersReducedSync />
-      <TitleIntro />
-      <div className="bezel" />
-      <header className="tris-top">
-        <h1 className="wordmark" aria-label="FallingBlocks">
-          <LogoMark className="brand-icon" /><span>Falling<span className="wordmark-blocks">Blocks</span></span>
-        </h1>
-        <span className="edition-label">{mode === "sprint" ? "40 LINES / SPRINT" : "ENDLESS / SURVIVAL"}</span>
+      <div className="backdrop" aria-hidden="true" />
+      <header className="tris-top" inert={modalOpen} aria-hidden={modalOpen}>
+        {ready ? (
+          <button type="button" className="top-ten" onClick={() => setOverlay("leaderboard")}><Icon name="trophy" />Top 10</button>
+        ) : (
+          <h1 className="wordmark" aria-label="FallingBlocks">
+            <LogoMark className="brand-icon" /><span>Falling<span className="wordmark-blocks">Blocks</span></span>
+          </h1>
+        )}
+        {!ready && <span className="edition-label"><Icon name={mode} />{mode === "sprint" ? "40-line sprint" : "Endless"}</span>}
         <nav className="top-nav" aria-label="Game controls">
-          {phase === "playing" || phase === "paused" ? <button type="button" className="text-link pause-link" onClick={() => phase === "playing" ? ctrl?.pause() : ctrl?.resume()}>{phase === "playing" ? "Pause" : "Resume"}</button> : null}
-          <button type="button" className="text-link leaderboard-link" onClick={() => useTris.getState().setOverlay("leaderboard")}>Top 10</button>
-          <button type="button" className="nav-menu-button" aria-label="Open menu" aria-haspopup="dialog" onClick={() => { if (phase === "playing") ctrl?.pause(); useTris.getState().setOverlay("menu"); }}><span aria-hidden="true">☰</span></button>
+          <SoundButton ctrl={ctrl} />
+          {ready ? <button type="button" className="icon-button" aria-label="Settings" title="Settings" onClick={() => setOverlay("settings")}><Icon name="settings" /></button> : <>
+            <button type="button" className="icon-button pause-link" aria-label="Pause" onClick={() => ctrl?.pause()}><Icon name="pause" /></button>
+            <button type="button" className="icon-button" aria-label="Open menu" aria-haspopup="dialog" onClick={() => { if (phase === "playing") ctrl?.pause(); setOverlay("menu"); }}><Icon name="menu" /></button>
+          </>}
         </nav>
       </header>
 
-      <main className="tris-stage">
+      {ready && <Launcher ctrl={ctrl} />}
+      <main className="tris-stage" aria-hidden={ready} inert={!!overlay || phase !== "playing"}>
         <aside className="rail rail-left">
           <section className="slot">
-            <p className="slot-label">Hold <span className="key-hint">C</span></p>
+            <p className="slot-label">Hold <span className="key-hint">{key("hold")}</span></p>
             <div className="slot-box">
+              {!hold && <span className="empty-hold" aria-hidden="true">–</span>}
               <MiniPiece id={hold} dimmed={holdLocked} size={16} palette={settings.palette} />
             </div>
           </section>
@@ -86,7 +101,7 @@ export function TrisApp() {
 
         <div className="well-wrap" ref={stageRef}>
           <div className="well">
-            <canvas ref={canvasRef} className="playfield" tabIndex={-1} aria-label="FallingBlocks game board. Use arrow keys to move, Z and X to rotate, and Space to drop." />
+            <canvas ref={canvasRef} className="playfield" tabIndex={-1} aria-label={`FallingBlocks game board. Move with ${key("left")} and ${key("right")}, rotate with ${key("rotCW")}, drop with ${key("hard")}.`} />
             {mode === "sprint" && phase !== "ready" ? <div className="sprint-progress" role="progressbar" aria-label="Sprint lines cleared" aria-valuenow={Math.min(lines, 40)} aria-valuemin={0} aria-valuemax={40}><span style={{ width: `${Math.min(lines / 40, 1) * 100}%` }} /></div> : null}
             <PlayOverlays ctrl={ctrl} />
           </div>
@@ -107,11 +122,17 @@ export function TrisApp() {
               )}
             </div>
           </section>
-          <div className="control-guide"><p className="slot-label">Quick controls</p><p><kbd>← →</kbd> Move</p><p><kbd>Z X</kbd> Rotate</p><p><kbd>SPACE</kbd> Drop</p><p><kbd>ESC</kbd> Pause</p></div>
+          <div className="control-guide">
+            <p><kbd>{key("left")} {key("right")}</kbd> Move</p>
+            <p><kbd>{key("rotCCW")} {key("rotCW")}</kbd> Rotate</p>
+            <p><kbd>{key("soft")}</kbd> Soft drop</p>
+            <p><kbd>{key("hard")}</kbd> Drop</p>
+            <p><kbd>{key("pause")}</kbd> Pause</p>
+          </div>
         </aside>
       </main>
 
-      <div className="mobile-stats">
+      <div className="mobile-stats" aria-hidden={ready}>
         <section>
           <p className="slot-label">Score</p>
           <p className="stat-num">{formatScore(score)}</p>
@@ -133,31 +154,23 @@ export function TrisApp() {
       <TouchBar ctrl={ctrl} />
       <ChromeOverlays ctrl={ctrl} />
 
-      <footer className="tris-foot">
-        {phase === "ready" ? (
-          <p className="foot-copy">Place blocks. Clear lines. Don’t die.</p>
-        ) : phase === "playing" ? (
-          <p className="foot-copy muted-copy">R restart · ESC pause</p>
-        ) : (
-          <p className="foot-copy muted-copy">FallingBlocks</p>
-        )}
-      </footer>
     </div>
   );
 }
 
 function ClockAndPace() {
-  const timeMs = useTris(s => s.timeMs);
+  const time = useTris(s => formatTime(s.timeMs));
+  const pace = useTris(s => s.timeMs > 400 ? (s.pieces / (s.timeMs / 1000)).toFixed(2) : "—");
   const pieces = useTris(s => s.pieces);
   return (
     <div className="stat-row">
       <section>
         <p className="slot-label">Time</p>
-        <p className="stat-num">{formatTime(timeMs)}</p>
+        <p className="stat-num">{time}</p>
       </section>
       <section>
         <p className="slot-label">Pace</p>
-        <p className="stat-num">{timeMs > 400 ? (pieces / (timeMs / 1000)).toFixed(2) : "—"}</p>
+        <p className="stat-num">{pace}</p>
         <p className="stat-sub">{pieces} pcs</p>
       </section>
     </div>
@@ -167,30 +180,4 @@ function ClockAndPace() {
 function MobileClock() {
   const time = useTris(s => formatTime(s.timeMs));
   return <p className="stat-num">{time}</p>;
-}
-
-// Cosmetic only: the controller and menu mount immediately underneath.
-function TitleIntro() {
-  const [visible, setVisible] = useState(true);
-  const phase = useTris(s => s.phase);
-  const reducedMotion = useTris(s => s.settings.reducedMotion);
-  useEffect(() => {
-    if (reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setVisible(false); return; }
-    const dismiss = () => setVisible(false);
-    const timeout = window.setTimeout(dismiss, 720);
-    window.addEventListener("keydown", dismiss, { once: true });
-    window.addEventListener("pointerdown", dismiss, { once: true });
-    return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener("keydown", dismiss);
-      window.removeEventListener("pointerdown", dismiss);
-    };
-  }, [reducedMotion]);
-  if (!visible || phase !== "ready") return null;
-  return <div className="title-intro" aria-hidden="true">
-    <div className="title-intro-brand">
-      <LogoMark className="title-intro-mark" />
-      <span className="title-intro-name">FallingBlocks<span>.</span></span>
-    </div>
-  </div>;
 }

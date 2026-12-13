@@ -1,20 +1,12 @@
 import { createPortal } from "react-dom";
 import { Leaderboard, SubmitScore } from "./Leaderboard";
-import { LogoMark } from "./LogoMark";
+import { Icon } from "./Icon";
 import { memo, useEffect, useRef, useState } from "react";
 import type { Controller } from "@/lib/game/controller";
 import { DEFAULT_SETTINGS, ACTION_LABELS, HANDLING_PRESETS, codesLabel, saveSettings } from "@/lib/game/settings";
 import { formatScore, formatTime, formatSprintTime, useTris, type SettingsTab } from "@/lib/game/store";
-import { loadRecords } from "@/lib/game/records";
-import type { Action, Settings } from "@/lib/game/types";
 
-function OverlayFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="overlay overlay-dim">
-      <div className="overlay-panel">{children}</div>
-    </div>
-  );
-}
+import type { Action, Settings } from "@/lib/game/types";
 
 // Returning to play must give Space back to the board, not the menu trigger.
 function restoreOverlayFocus(previous: HTMLElement | null) {
@@ -25,12 +17,18 @@ function restoreOverlayFocus(previous: HTMLElement | null) {
 
 function EndRunFrame({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const panel = useRef<HTMLDivElement>(null);
+  const overlay = useTris(s => s.overlay);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     return () => restoreOverlayFocus(previous);
   }, []);
-  return createPortal(<div className={`end-run-backdrop ${className}`}>
+  const dismiss = () => {
+    if (useTris.getState().overlay) useTris.getState().setOverlay(null);
+  };
+  return createPortal(<div className={`end-run-backdrop ${className}`} onClick={e => {
+    if (e.target === e.currentTarget) dismiss();
+  }}>
     <div className="end-run-card" role="dialog" aria-modal="true" aria-labelledby="end-run-title" tabIndex={-1} ref={panel} onKeyDown={e => {
       if (e.key !== "Tab") return;
       const controls = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
@@ -38,11 +36,15 @@ function EndRunFrame({ children, className = "" }: { children: React.ReactNode; 
       const first = controls[0], last = controls[controls.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel.current)) { e.preventDefault(); first.focus(); }
-    }}>{children}</div>
+    }}>
+      {overlay && <button type="button" className="dialog-close icon-button" aria-label="Close" onClick={dismiss}><Icon name="close" /></button>}
+      {children}
+    </div>
   </div>, document.body);
 }
 
 export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Controller | null }) {
+  const restartKeys = useTris(s => s.settings.bindings.restart);
   const phase = useTris((s) => s.phase);
   const mode = useTris((s) => s.mode);
   const completed = useTris((s) => s.completed);
@@ -60,14 +62,6 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
   const pieces = useTris((s) => s.pieces);
   const bestCrossMs = useTris((s) => s.bestCrossMs);
   const history = useTris((s) => s.history);
-  const reducedMotion = useTris((s) => s.settings.reducedMotion);
-  const [readyVisible, setReadyVisible] = useState(phase === "ready");
-  useEffect(() => {
-    if (phase === "ready") { setReadyVisible(true); return; }
-    const timeout = window.setTimeout(() => setReadyVisible(false), reducedMotion ? 0 : 180);
-    return () => window.clearTimeout(timeout);
-  }, [phase, reducedMotion]);
-
   return (
     <>
       {lastClearLabel && phase === "playing" ? (
@@ -81,28 +75,10 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
         </div>
       ) : null}
 
-      {(phase === "ready" || readyVisible) && overlay === null ? (
-        <div className={`ready-hint opening-screen${phase !== "ready" ? " is-leaving" : ""}`} aria-hidden={phase !== "ready"} inert={phase !== "ready"}>
-          <div className="opening-brand">
-            <LogoMark className="opening-mark" animated />
-            <h2 className="opening-title">FallingBlocks<span>.</span></h2>
-          </div>
-          <p className="opening-description">{mode === "sprint" ? "Clear 40 lines against the clock." : "Stack blocks. Clear full lines."}</p>
-          <button type="button" className="start-cta" disabled={!ctrl || phase !== "ready"} onClick={(e) => { ctrl?.start(); e.currentTarget.blur(); }}>
-            Play <span aria-hidden="true">↗</span>
-          </button>
-          <div className="mode-picker" aria-label="Game mode">
-            {(["endless", "sprint"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => useTris.getState().patch({ mode: m, records: loadRecords(m) })}>{m === "endless" ? "Endless" : "40-line sprint"}</button>)}
-          </div>
-          <p className="ready-record">{mode === "sprint" ? records.sprintBestMs ? `BEST ${formatSprintTime(records.sprintBestMs)}` : "\u00a0" : records.highScore ? `BEST ${formatScore(records.highScore)}` : "\u00a0"}</p>
-          <p className="start-shortcut">Press <kbd>Space</kbd> to play</p>
-        </div>
-      ) : null}
-
       {phase === "paused" && overlay === null ? (
         <EndRunFrame className="pause-dialog">
           <header className="end-run-header"><p className="end-run-mode">Take a moment</p><h2 id="end-run-title">Paused<span>.</span></h2></header>
-          <button type="button" className="end-run-primary" onClick={() => ctrl?.resume()}>Resume <kbd>Esc</kbd></button>
+          <button type="button" className="end-run-primary" onClick={() => ctrl?.resume()}>Resume <kbd aria-hidden="true">Esc</kbd></button>
           <div className="pause-options">
             <button type="button" onClick={() => ctrl?.restart()}>Restart run</button>
             <button type="button" onClick={() => useTris.getState().setOverlay("settings")}>Settings</button>
@@ -127,7 +103,7 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
             <div><dt>{completed ? "Score" : "Level"}</dt><dd>{completed ? score.toLocaleString("en-US") : level}</dd></div>
             <div><dt>{completed ? "Pieces" : "Time"}</dt><dd>{completed ? pieces : formatTime(timeMs)}</dd></div>
           </dl>
-          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again <kbd>R</kbd></button>
+          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}</button>
           <div className="end-run-secondary">
             <button type="button" onClick={() => useTris.getState().setOverlay("results")}>Run details</button>
             <button type="button" onClick={() => ctrl?.quit()}>Change mode</button>
@@ -200,7 +176,7 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
               </ol>
             </div>
           ) : null}
-          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again <kbd>R</kbd></button>
+          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}</button>
           <div className="end-run-secondary">
             <button type="button" onClick={() => useTris.getState().setOverlay(null)}>Back to summary</button>
             <button type="button" onClick={() => ctrl?.quit()}>Change mode</button>
@@ -222,6 +198,17 @@ export const ChromeOverlays = memo(function ChromeOverlays({ ctrl }: { ctrl: Con
 });
 
 const UPDATE_LOG = [
+  {
+    date: "2026-12-13",
+    label: "December 13, 2026",
+    title: "A quieter opening",
+    changes: [
+      "A soft midnight gradient with a fine, still texture dims as you start playing.",
+      "Pick a mode and press Play. Sound, settings, help and the Top 10 are one tap away.",
+      "The board has clearer piece previews and a stronger landing guide.",
+      "Turn your phone sideways to play with controls on either side of a taller board.",
+    ],
+  },
   { date: "2026-11-24", label: "November 24, 2026", title: "Straight back to play", changes: ["Resuming or replaying a run returns keyboard focus to the board, so Space drops a piece instead of reopening the menu.", "Keyboard shortcut badges stay hidden on phone and touch layouts."] },
   { date: "2026-11-23", label: "November 23, 2026", title: "Less in the way", changes: ["A quieter Play-first opening and compact menu, with a single header row on phones.", "Refreshed Pause and Help screens, with instructions suited to touch or keyboard.", "Settings now opens on Basics; existing key bindings and timing are in Advanced.", "The leaderboard marks your own row and test names have been relabelled as Player, with their scores preserved."] },
   { date: "2026-10-31", label: "October 31, 2026", title: "An easier next run", changes: ["Play again, Run details, and Change mode now sit above score posting, so replay is easier to reach in shorter windows.", "Run details give pace its own labelled row, measured in pieces per second."] },
@@ -241,7 +228,7 @@ function UpdatesOverlay() {
       <time dateTime={entry.date}>{entry.label}</time><h3>{entry.title}</h3>
       <ul>{entry.changes.map(change => <li key={change}>{change}</li>)}</ul>
     </li>)}</ol>
-    <button type="button" className="end-run-primary" onClick={() => useTris.getState().setOverlay(null)}>Back to game <span aria-hidden="true">↗</span></button>
+    <button type="button" className="end-run-primary" onClick={() => useTris.getState().setOverlay(null)}>Done</button>
   </EndRunFrame>;
 }
 
@@ -249,26 +236,30 @@ function MenuOverlay() {
   return <EndRunFrame className="navigation-dialog">
     <header className="end-run-header"><p className="end-run-mode">FallingBlocks</p><h2 id="end-run-title">Menu<span>.</span></h2></header>
     <div className="navigation-options">
+      <button type="button" onClick={() => useTris.getState().setOverlay("leaderboard")}>Top 10 <Icon name="trophy" /></button>
       <button type="button" onClick={() => useTris.getState().setOverlay("help")}>How to play <span aria-hidden="true">↗</span></button>
       <button type="button" onClick={() => useTris.getState().setOverlay("settings")}>Settings <span aria-hidden="true">↗</span></button>
       <button type="button" onClick={() => useTris.getState().setOverlay("updates")}>Updates <span aria-hidden="true">↗</span></button>
     </div>
-    <button type="button" className="menu-close" onClick={() => useTris.getState().setOverlay(null)}>Close menu</button>
   </EndRunFrame>;
 }
 function HelpOverlay() {
+  const keys = useTris(s => s.settings.bindings);
   return <EndRunFrame className="help-dialog">
     <header className="end-run-header"><p className="end-run-mode">How to play</p><h2 id="end-run-title">Make room<span>.</span></h2></header>
     <p className="help-copy">Fit the blocks together. Fill a horizontal row to clear it. Keep the stack below the top.</p>
     <div className="help-modes"><p><strong>Endless</strong>Survive as the blocks fall faster.</p><p><strong>40-line sprint</strong>Clear 40 lines as quickly as you can.</p></div>
     <p className="touch-help">Use Left and Right to move, the curved arrows to rotate, and Drop to place a piece instantly. Hold saves a piece for later.</p>
     <dl className="help-keys keyboard-help">
-      <div><dt>Move</dt><dd>← → / A D</dd></div><div><dt>Rotate</dt><dd>Z / X / ↑</dd></div>
-      <div><dt>Drop instantly</dt><dd>Space</dd></div><div><dt>Soft drop</dt><dd>↓ / S</dd></div>
-      <div><dt>Hold</dt><dd>C / Shift</dd></div><div><dt>Pause</dt><dd>Esc</dd></div>
+      <div><dt>Move</dt><dd>{codesLabel(keys.left)} · {codesLabel(keys.right)}</dd></div>
+      <div><dt>Rotate</dt><dd>{codesLabel(keys.rotCCW)} · {codesLabel(keys.rotCW)}</dd></div>
+      <div><dt>Drop instantly</dt><dd>{codesLabel(keys.hard)}</dd></div>
+      <div><dt>Soft drop</dt><dd>{codesLabel(keys.soft)}</dd></div>
+      <div><dt>Hold</dt><dd>{codesLabel(keys.hold)}</dd></div>
+      <div><dt>Pause</dt><dd>{codesLabel(keys.pause)}</dd></div>
     </dl>
     <p className="help-copy help-small">Personal bests stay on this device. The Top 10 is shared with everyone.</p>
-    <button type="button" className="end-run-primary" onClick={() => useTris.getState().setOverlay(null)}>Got it <span aria-hidden="true">↗</span></button>
+    <button type="button" className="end-run-primary" onClick={() => useTris.getState().setOverlay(null)}>Got it</button>
   </EndRunFrame>;
 }
 
@@ -294,7 +285,7 @@ function SettingsOverlay({ ctrl }: { ctrl: Controller | null }) {
   };
 
   return (
-    <div className="overlay overlay-dim overlay-settings">
+    <div className="overlay overlay-dim overlay-settings" onClick={e => { if (e.target === e.currentTarget) useTris.getState().setOverlay(null); }}>
       <div className="settings-panel" role="dialog" aria-modal="true" aria-label="Settings" ref={settingsPanel} tabIndex={-1} onKeyDown={e => {
         if (e.key !== "Tab") return;
         const controls = settingsPanel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
@@ -305,9 +296,7 @@ function SettingsOverlay({ ctrl }: { ctrl: Controller | null }) {
       }}>
         <header className="settings-head">
           <p className="kicker">Settings</p>
-          <button type="button" className="text-link" onClick={() => useTris.getState().setOverlay(null)}>
-            Close
-          </button>
+          <button type="button" className="icon-button dialog-close" aria-label="Close" onClick={() => useTris.getState().setOverlay(null)}><Icon name="close" /></button>
         </header>
         <div className="settings-tabs" role="tablist">
           {(["general", "video", "audio", "game", "controls"] as const).map((t) => (
@@ -371,12 +360,11 @@ function SettingsBody({
   ctrl: Controller | null;
 }) {
   if (tab === "general") return <div className="settings-body">
-    <p className="settings-intro">Make yourself comfortable.</p>
     <Slider label="Volume" min={0} max={100} step={1} value={Math.round(settings.master * 100)} suffix="%" onChange={v => set({master: v / 100})} />
     <Toggle label="Reduced motion" on={settings.reducedMotion} onChange={v => set({reducedMotion:v})} />
     <Toggle label="High-contrast pieces" on={settings.palette === "contrast"} onChange={v => set({palette:v ? "contrast" : "standard"})} />
     <Toggle label="Grid" on={settings.gridVisible} onChange={v => set({gridVisible:v})} />
-    <p className="settings-intro">Look and Sound have more options. Your existing key bindings and timing are in Advanced.</p>
+    <p className="settings-intro keyboard-help">Find keyboard shortcuts and timing in Advanced.</p>
   </div>;
   if (tab === "controls") {
     return (
@@ -538,7 +526,7 @@ function Slider({
         {hint ? <p className="slider-hint">{hint}</p> : null}
       </div>
       <div className="slider-ctrl">
-        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+        <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
         <span className="slider-val">
           {display ?? `${value}${suffix}`}
         </span>
