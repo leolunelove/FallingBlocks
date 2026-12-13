@@ -2,9 +2,9 @@ import { createPortal } from "react-dom";
 import { Leaderboard, SubmitScore } from "./Leaderboard";
 import { Icon } from "./Icon";
 import { memo, useEffect, useRef, useState } from "react";
-import type { Controller } from "@/lib/game/controller";
+import { RESTART_HOLD_MS, type Controller } from "@/lib/game/controller";
 import { DEFAULT_SETTINGS, ACTION_LABELS, HANDLING_PRESETS, codesLabel, saveSettings } from "@/lib/game/settings";
-import { formatScore, formatTime, formatSprintTime, useTris, type SettingsTab } from "@/lib/game/store";
+import { formatTime, formatSprintTime, useTris, type SettingsTab } from "@/lib/game/store";
 
 import type { Action, Settings } from "@/lib/game/types";
 
@@ -41,20 +41,15 @@ function EndRunFrame({ children, className = "" }: { children: React.ReactNode; 
 export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Controller | null }) {
   const restartKeys = useTris(s => s.settings.bindings.restart);
   const phase = useTris((s) => s.phase);
-  const mode = useTris((s) => s.mode);
-  const overlay = useTris((s) => s.overlay);
-  const score = useTris((s) => s.score);
-  const lines = useTris((s) => s.lines);
-  const level = useTris((s) => s.level);
-  const timeMs = useTris((s) => s.phase === "over" || s.overlay === "results" ? s.timeMs : 0);
-  const newBest = useTris((s) => s.newBest);
-  const records = useTris((s) => s.records);
-  const levelToast = useTris((s) => s.levelToast);
-  const pieces = useTris((s) => s.pieces);
-  const bestCrossMs = useTris((s) => s.bestCrossMs);
-  const history = useTris((s) => s.history);
+  const overlay = useTris(s => s.overlay);
+  const levelToast = useTris(s => s.levelToast);
+  const holdingRestart = useTris(s => s.holdingRestart);
   return (
     <>
+      {holdingRestart && phase === "playing" && <div className="restart-hint" role="status">
+        Hold {codesLabel(restartKeys)} to restart
+        <span style={{ animationDuration: `${RESTART_HOLD_MS}ms` }} />
+      </div>}
       {levelToast && phase === "playing" ? (
         <div className="float-tag float-level" aria-hidden>
           LEVEL {String(levelToast).padStart(2, "0")}
@@ -66,86 +61,81 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
           <header className="end-run-header"><p className="end-run-mode">Take a moment</p><h2 id="end-run-title">Paused<span>.</span></h2></header>
           <button type="button" className="end-run-primary" onClick={() => ctrl?.resume()}>Resume <kbd aria-hidden="true">Esc</kbd></button>
           <div className="pause-options">
-            <button type="button" onClick={() => ctrl?.restart()}>Restart run</button>
+            <button type="button" onClick={() => ctrl?.restart()}>
+              {holdingRestart ? `Hold ${codesLabel(restartKeys)} to restart` : "Restart run"}
+            </button>
             <button type="button" onClick={() => useTris.getState().setOverlay("settings")}>Settings</button>
             <button type="button" onClick={() => ctrl?.quit()}>Back to menu</button>
           </div>
         </EndRunFrame>
       ) : null}
 
-      {overlay === "results" ? (
-        <EndRunFrame>
-          <header className="end-run-header"><p className="end-run-mode">Your last run</p><h2 id="end-run-title">Run details<span>.</span></h2></header>
-          <table className="records-table">
-            <thead>
-              <tr>
-                <th />
-                <th>Run</th>
-                <th>Best</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th>Score</th>
-                <td>{formatScore(score)}</td>
-                <td>{formatScore(records.highScore)}</td>
-              </tr>
-              <tr>
-                <th>Lines</th>
-                <td>{lines}</td>
-                <td>{records.mostLines}</td>
-              </tr>
-              {mode === "endless" && <tr>
-                <th>Level</th>
-                <td>{String(level).padStart(2, "0")}</td>
-                <td>{String(records.highestLevel).padStart(2, "0")}</td>
-              </tr>}
-              <tr>
-                <th>Time</th>
-                <td>{mode === "sprint" ? formatSprintTime(timeMs) : formatTime(timeMs)}</td>
-                <td>{mode === "sprint" ? records.sprintBestMs ? formatSprintTime(records.sprintBestMs) : "—" : formatTime(records.longestMs)}</td>
-              </tr>
-              <tr>
-                <th>Pieces</th>
-                <td>{pieces}</td>
-                <td>—</td>
-              </tr>
-              <tr>
-                <th>Pace</th>
-                <td>{timeMs > 0 ? `${(pieces / (timeMs / 1000)).toFixed(2)} pcs/s` : "—"}</td>
-                <td>—</td>
-              </tr>
-              {newBest && <tr>
-                <th>Record</th>
-                <td colSpan={2}>{mode === "sprint" ? "New fastest time" : bestCrossMs != null ? `New best at ${formatTime(bestCrossMs)}` : "New personal best"}</td>
-              </tr>}
-            </tbody>
-          </table>
-          {history.length > 0 ? (
-            <div className="history-block">
-              <p className="slot-label">Recent</p>
-              <ol className="history-list">
-                {history.filter((r) => (r.mode ?? "endless") === mode).slice(0, 5).map((run) => (
-                  <li key={run.at}>
-                    <span>{formatScore(run.score)}</span>
-                    <span>{mode === "sprint" ? `${Math.min(40, run.lines)}/40` : `L${String(run.level).padStart(2, "0")}`}</span>
-                    <span>{mode === "sprint" ? formatSprintTime(run.timeMs) : formatTime(run.timeMs)}</span>
-                    <span>{run.pps.toFixed(2)}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-          <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}</button>
-          <div className="end-run-secondary">
-            <button type="button" onClick={() => useTris.getState().setOverlay(null)}>Back to summary</button>
-            <button type="button" onClick={() => ctrl?.quit()}>Change mode</button>
-          </div>
-        </EndRunFrame>
-      ) : null}
+      {overlay === "results" && <RunDetails ctrl={ctrl} />}
     </>
   );
 });
+
+function RunDetails({ ctrl }: { ctrl: Controller | null }) {
+  const run = useTris(s => s.lastRun);
+  const records = useTris(s => s.records);
+  const newBest = useTris(s => s.newBest);
+  const history = useTris(s => s.history);
+  const restartKeys = useTris(s => s.settings.bindings.restart);
+  if (!run) return null;
+
+  const sprint = run.mode === "sprint";
+  const recent = history.filter(r => (r.mode ?? "endless") === run.mode).slice(0, 5);
+  const clock = sprint ? formatSprintTime : formatTime;
+  const bestTime = records.sprintBestMs ? formatSprintTime(records.sprintBestMs) : "—";
+  const time = [sprint && !run.completed ? "Elapsed" : "Time", clock(run.timeMs),
+    sprint ? (run.completed ? bestTime : "—") : formatTime(records.longestMs)];
+  const score = ["Score", run.score.toLocaleString("en-US"), records.highScore.toLocaleString("en-US")];
+  const lines = ["Lines", sprint ? Math.min(40, run.lines) : run.lines, sprint ? Math.min(40, records.mostLines) : records.mostLines];
+  const main = sprint ? [time, lines, score] : [score, lines, ["Level", run.level, records.highestLevel], time];
+  return <EndRunFrame className="details-dialog">
+    <header className="end-run-header">
+      <p className="end-run-mode">{sprint ? "40-line sprint" : "Endless"}</p>
+      <h2 id="end-run-title">Run details<span>.</span></h2>
+    </header>
+    <div className="details-scroll" tabIndex={0} role="region" aria-label="Run statistics and history">
+      <table className="records-table" aria-label="Run compared with personal bests">
+        <thead><tr><th scope="col">Stat</th><th scope="col">This run</th><th scope="col">Best</th></tr></thead>
+        <tbody>
+          {main.map(([label, current, best]) => <tr key={label}>
+            <th scope="row">{label}</th><td>{current}</td><td>{best}</td>
+          </tr>)}
+          <tr><th scope="row">Pieces</th><td>{run.pieces}</td><td>—</td></tr>
+          <tr><th scope="row">Pace</th><td>{run.pps.toFixed(2)} pcs/s</td><td>—</td></tr>
+          {newBest && <tr className="details-record"><th scope="row">Record</th>
+            <td colSpan={2}>{sprint ? "New fastest time" : run.bestCrossMs != null ? `New best at ${formatTime(run.bestCrossMs)}` : "New personal best"}</td>
+          </tr>}
+        </tbody>
+      </table>
+      {recent.length > 0 && <table className="recent-runs">
+        <caption>Recent runs</caption>
+        <thead><tr>
+          <th scope="col">Score</th><th scope="col">{sprint ? "Lines" : "Level"}</th>
+          <th scope="col">Time</th><th scope="col" title="Pieces per second">Pcs/s</th>
+        </tr></thead>
+        <tbody>{recent.map(r => <tr key={r.at}>
+          <td>{r.score.toLocaleString("en-US")}</td>
+          <td>{sprint ? `${Math.min(40, r.lines)}/40` : r.level}</td>
+          <td>{clock(r.timeMs)}</td>
+          <td>{r.pps.toFixed(2)}</td>
+        </tr>)}</tbody>
+      </table>}
+    </div>
+    <footer>
+      <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>
+        <Icon name="replay" />Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}
+      </button>
+      <div className="end-run-secondary">
+        <button type="button" onClick={() => useTris.getState().setOverlay(null)}>Back to summary</button>
+        <button type="button" onClick={() => ctrl?.quit()}>Change mode</button>
+      </div>
+    </footer>
+  </EndRunFrame>;
+}
 
 export const ChromeOverlays = memo(function ChromeOverlays({ ctrl }: { ctrl: Controller | null }) {
   const overlay = useTris((s) => s.overlay);
@@ -159,6 +149,18 @@ export const ChromeOverlays = memo(function ChromeOverlays({ ctrl }: { ctrl: Con
 });
 
 const UPDATE_LOG = [
+  {
+    date: "2026-12-13",
+    label: "December 13, 2026",
+    title: "Every tap counts",
+    changes: [
+      "Tap left, right or down during a line clear and the next piece moves as it appears.",
+      "Hold the restart key for half a second during play. On the results screen, one press still starts the next run.",
+      "Unfinished Sprints show how many lines you cleared, how many you needed and your elapsed time.",
+      "Run details now use clearer numbers and labelled history columns. The replay and menu buttons stay in reach on smaller screens.",
+      "The game remembers your last mode on this device.",
+    ],
+  },
   {
     date: "2026-12-13",
     label: "December 13, 2026",
@@ -239,6 +241,7 @@ function HelpOverlay() {
       <div><dt>Soft drop</dt><dd>{codesLabel(keys.soft)}</dd></div>
       <div><dt>Hold</dt><dd>{codesLabel(keys.hold)}</dd></div>
       <div><dt>Pause</dt><dd>{codesLabel(keys.pause)}</dd></div>
+      <div><dt>Restart</dt><dd>Hold {codesLabel(keys.restart)}</dd></div>
     </dl>
     <p className="help-copy help-small">Personal bests stay on this device. The Top 10 is shared with everyone.</p>
     <button type="button" className="end-run-primary" onClick={() => useTris.getState().setOverlay(null)}>Got it</button>

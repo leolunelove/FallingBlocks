@@ -8,6 +8,8 @@ import { COLS, VISIBLE_ROWS } from "./types";
 import { clearLabel, useTris } from "./store";
 import type { Settings } from "./types";
 
+export const RESTART_HOLD_MS = 500;
+
 export type Controller = {
   destroy: () => void;
   start: () => void;
@@ -51,6 +53,13 @@ export function createController(opts: {
   let bestCrossMs: number | null = null;
   let rankedTicket: Promise<unknown> = Promise.resolve();
 
+  let restartHold: { code: string; deadline: number } | null = null;
+  function cancelRestart() {
+    if (!restartHold) return;
+    restartHold = null;
+    useTris.getState().patch({ holdingRestart: false });
+  }
+
   const syncHud = (force = false) => {
     // HUD data does not need a render snapshot or a ghost-position calculation.
     const snap = engine;
@@ -89,6 +98,7 @@ export function createController(opts: {
 
   engine.on((e) => {
     renderDirty = true;
+    if (e.type === "spawn") input.onSpawn();
     if (e.type === "move") audio.move();
     if (e.type === "rotate") audio.rotate();
     if (e.type === "hold") audio.hold();
@@ -121,6 +131,7 @@ export function createController(opts: {
       toastTimer = 1.4;
     }
     if (e.type === "over") {
+      cancelRestart();
       if (e.completed) audio.levelUp(); else audio.gameOver();
       input.enabled = false;
       input.clearHeld();
@@ -230,6 +241,10 @@ export function createController(opts: {
       if (engine.phase === "playing") pause();
       else if (engine.phase === "paused") resume();
     }
+    if (restartHold) {
+      if (useTris.getState().overlay) cancelRestart();
+      else if (now >= restartHold.deadline) restart();
+    }
     input.tick(now);
     engine.step(dt, input.softHeld());
     const animating = juice.impact > 0 || juice.flash > 0 || juice.trauma > 0 || Math.abs(1 - juice.squash) > 0.001 || !!engine.landFlash;
@@ -312,7 +327,11 @@ export function createController(opts: {
 
     if (action === "restart" && phase !== "ready") {
       e.preventDefault();
-      restart();
+      if (phase === "over") restart();
+      else if (!restartHold) {
+        restartHold = { code: e.code, deadline: performance.now() + RESTART_HOLD_MS };
+        useTris.getState().patch({ holdingRestart: true });
+      }
       return;
     }
 
@@ -340,16 +359,19 @@ export function createController(opts: {
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
+    if (restartHold?.code === e.code) cancelRestart();
     input.onKeyUp(e.code);
   };
 
   const onBlur = () => {
+    cancelRestart();
     input.clearHeld();
     if (engine.phase === "playing") pause();
   };
 
   const onVis = () => {
     if (document.hidden) {
+      cancelRestart();
       cancelAnimationFrame(raf);
       input.clearHeld();
       if (engine.phase === "playing") pause();
@@ -375,26 +397,27 @@ export function createController(opts: {
 
   function restart() {
     audio.unlock();
+    cancelRestart();
+    input.clearHeld();
     engine.restart();
     input.enabled = true;
-    input.resetDas();
-    input.clearHeld();
     useTris.getState().patch({ phase: "playing", overlay: null, newBest: false });
     syncHud(true);
   }
 
   function pause() {
     if (engine.phase !== "playing") return;
+    cancelRestart();
     engine.pause();
     renderDirty = true;
     input.enabled = false;
     input.clearHeld();
-    input.buffer = null;
     useTris.getState().patch({ phase: "paused" });
   }
 
   function resume() {
     if (engine.phase !== "paused") return;
+    cancelRestart();
     engine.resume();
     input.enabled = true;
     const t = performance.now();
@@ -405,6 +428,7 @@ export function createController(opts: {
 
   function quit() {
     renderDirty = true;
+    cancelRestart();
     engine.toReady();
     input.enabled = true;
     input.clearHeld();
@@ -452,7 +476,7 @@ export function createController(opts: {
   const onResize = () => layout();
   layout();
   renderer.draw(engine.snapshot(), settings, juice);
-  useTris.getState().patch({ next: engine.peekNext(6), records: loadRecords() });
+  useTris.getState().patch({ next: engine.peekNext(6) });
 
   window.addEventListener("keydown", onKeyDown, { capture: true });
   window.addEventListener("keyup", onKeyUp, { capture: true });
@@ -467,6 +491,7 @@ export function createController(opts: {
 
   const api: Controller = {
     destroy: () => {
+      cancelRestart();
       running = false;
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKeyDown, { capture: true } as AddEventListenerOptions);

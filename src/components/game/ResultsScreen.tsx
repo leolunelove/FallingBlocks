@@ -63,17 +63,21 @@ export function ResultsScreen({ ctrl }: { ctrl: Controller | null }) {
   if (!run) return null;
   const sprint = run.mode === "sprint";
   const finished = sprint && run.completed;
-  const title = best ? (sprint ? "New fastest time" : "New personal best") : finished ? "Sprint complete" : "Run over";
+  const incomplete = sprint && !finished;
+  const remaining = 40 - run.lines;
+  const title = incomplete ? "Sprint incomplete" : best ? (sprint ? "New fastest time" : "New personal best") : finished ? "Sprint complete" : "Run over";
   const score = run.score.toLocaleString("en-US");
-  const value = finished ? formatSprintTime(run.timeMs) : score;
-  const detail = sprint && !finished ? "Final score" : comparison(sprint, previous, finished ? run.timeMs : run.score, best);
+  const value = incomplete ? `${run.lines} / 40` : finished ? formatSprintTime(run.timeMs) : score;
+  const detail = incomplete
+    ? `${remaining} ${remaining === 1 ? "line" : "lines"} short`
+    : comparison(sprint, previous, finished ? run.timeMs : run.score, best);
   const stats = [
-    ["Lines", sprint ? `${Math.min(40, run.lines)} / 40` : run.lines],
-    finished ? ["Score", score] : sprint ? ["Lines left", 40 - run.lines] : ["Level", run.level],
-    finished ? ["Pieces", run.pieces] : ["Time", formatTime(run.timeMs)],
+    incomplete ? ["Time", formatSprintTime(run.timeMs)] : ["Lines", sprint ? "40 / 40" : run.lines],
+    sprint ? ["Score", score] : ["Level", run.level],
+    sprint ? ["Pieces", run.pieces] : ["Time", formatTime(run.timeMs)],
   ];
 
-  return <div ref={screen} className="finish-screen" role="dialog" aria-modal="true" inert={!!overlay}
+  return <div ref={screen} className="finish-screen" role="dialog" aria-modal="true" inert={!!overlay} aria-hidden={!!overlay}
     aria-labelledby="finish-title finish-value" tabIndex={-1}>
     <header>
       <div className="wordmark"><LogoMark className="brand-icon" /><span>Falling<span className="wordmark-blocks">Blocks</span></span></div>
@@ -83,7 +87,7 @@ export function ResultsScreen({ ctrl }: { ctrl: Controller | null }) {
       <FinishArt best={best} />
       <h2 id="finish-title" className={best ? "finish-record" : undefined}>{title}</h2>
       <p id="finish-value" className={value.length > 8 ? "finish-long" : finished || value.length > 6 ? "finish-time" : undefined}>
-        <span className="sr-only">{finished ? "Finish time " : "Final score "}</span>{value}
+        <span className="sr-only">{incomplete ? "Lines cleared " : finished ? "Finish time " : "Final score "}</span>{value}
       </p>
       <p className="finish-mode"><Icon name={sprint ? "sprint" : "endless"} />{sprint ? "40-line sprint" : "Endless"}
         {detail && <><span aria-hidden="true" />{detail}</>}

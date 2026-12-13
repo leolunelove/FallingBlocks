@@ -14,6 +14,7 @@ export type HudState = {
   submissionMessage: string;
   postedResult: { nickname: string; rank: number | null; improved: boolean } | null;
   previousBest: number | null;
+  holdingRestart: boolean;
   phase: Phase;
   mode: GameMode;
   completed: boolean;
@@ -44,12 +45,20 @@ export type HudState = {
 
 type Actions = {
   patch: (p: Partial<HudState>) => void;
+  selectMode: (mode: GameMode) => void;
   setSettings: (s: Settings, persist?: boolean) => void;
   setOverlay: (o: Overlay) => void;
 };
 
+const MODE_KEY = "fallingblocks-mode";
+function loadMode(): GameMode {
+  try { return localStorage.getItem(MODE_KEY) === "sprint" ? "sprint" : "endless"; }
+  catch { return "endless"; }
+}
+
+const bootMode = loadMode();
 const bootSettings = typeof window === "undefined" ? DEFAULT_SETTINGS : loadSettings();
-const bootRecords = typeof window === "undefined" ? EMPTY_RECORDS : loadRecords();
+const bootRecords = typeof window === "undefined" ? EMPTY_RECORDS : loadRecords(bootMode);
 const bootHistory = typeof window === "undefined" ? [] : loadHistory();
 
 export const useTris = create<HudState & Actions>((set, get) => ({
@@ -61,8 +70,9 @@ export const useTris = create<HudState & Actions>((set, get) => ({
   submissionMessage: "",
   postedResult: null,
   previousBest: null,
+  holdingRestart: false,
   phase: "ready",
-  mode: "endless",
+  mode: bootMode,
   completed: false,
   clearSerial: 0,
   overlay: null,
@@ -88,6 +98,10 @@ export const useTris = create<HudState & Actions>((set, get) => ({
   rebinding: null,
   settingsTab: "general",
   patch: (p) => set(p),
+  selectMode: (mode) => {
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* session only */ }
+    set({ mode, records: loadRecords(mode) });
+  },
   setSettings: (s, persist = true) => {
     set({ settings: s });
     if (persist) saveSettings(s);

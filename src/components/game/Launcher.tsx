@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import type { Controller } from "@/lib/game/controller";
-import { loadRecords } from "@/lib/game/records";
 import { DEFAULT_SETTINGS } from "@/lib/game/settings";
 import { formatSprintTime, useTris } from "@/lib/game/store";
 import { Icon } from "./Icon";
@@ -41,7 +40,7 @@ export function Launcher({ ctrl }: { ctrl: Controller | null }) {
       <div className="mode-picker" role="group" aria-label="Game mode">
         {(["endless", "sprint"] as const).map(m =>
           <button key={m} type="button" aria-pressed={mode === m} onClick={e => {
-            useTris.getState().patch({ mode: m, records: loadRecords(m) });
+            useTris.getState().selectMode(m);
             // A pointer selection should leave Space available to start.
             if (e.detail) e.currentTarget.blur();
           }}>

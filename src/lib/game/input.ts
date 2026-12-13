@@ -11,7 +11,8 @@ export class Input {
   dasCharged = false;
   dasReadyAt = 0;
   arrNext = 0;
-  lastDirAt = 0;
+  // Keep discrete taps separate from held-key repeat and the rotation/drop buffer.
+  private clearMoves: (-1 | 0 | 1)[] = [];
   buffer: Buffered | null = null;
   rebinding: Action | null = null;
   settings: Settings;
@@ -55,6 +56,8 @@ export class Input {
 
   clearHeld() {
     this.held.clear();
+    this.clearMoves.length = 0;
+    this.buffer = null;
     this.resetDas();
   }
 
@@ -66,7 +69,20 @@ export class Input {
     this.dir = dir;
     this.dasCharged = false;
     this.dasReadyAt = this.now + this.settings.dasMs;
-    this.engine.tryMove(dir, 0);
+    this.moveOrQueue(dir);
+  }
+
+  private moveOrQueue(dir: -1 | 0 | 1) {
+    if (this.engine.clearing.length) {
+      this.clearMoves.push(dir);
+    } else {
+      this.engine.tryMove(dir, dir === 0 ? 1 : 0);
+    }
+  }
+
+  onSpawn() {
+    for (const dir of this.clearMoves) this.engine.tryMove(dir, dir === 0 ? 1 : 0);
+    this.clearMoves.length = 0;
   }
 
   private slideIfCharged() {
@@ -90,7 +106,7 @@ export class Input {
     if (action === "left") this.pressDir(-1);
     else if (action === "right") this.pressDir(1);
     else if (action === "soft") {
-      this.engine.tryMove(0, 1);
+      this.moveOrQueue(0);
     } else if (action === "hard") {
       if (!this.tryHard()) this.buffer = { action: "hard", until: this.now + BUFFER_MS };
     } else if (action === "rotCW") {

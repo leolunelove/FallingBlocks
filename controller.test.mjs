@@ -66,6 +66,20 @@ try {
   assert.equal(useTris.getState().overlay,null,'Escape closes the menu');
   assert.equal(ctrl.engine.phase,'paused','Closing menu must not resume the game');
   ctrl.resume(); advance();
+  const release = code => windowEvents.get('keyup')({code});
+  const tap = code => { press(code); release(code); };
+  const runId = () => useTris.getState().rankedRunId;
+  const originalId = runId();
+  press('KeyR'); advance(25); release('KeyR'); advance(12);
+  assert.equal(runId(),originalId,'A short press must not restart');
+  assert.equal(useTris.getState().holdingRestart,false);
+  press('KeyR'); advance(14); ctrl.pause(); advance(30); ctrl.resume(); release('KeyR');
+  assert.equal(runId(),originalId,'Pause cancels a restart in progress');
+  press('KeyR'); advance(31);
+  assert.notEqual(runId(),originalId,'Holding restart starts a new run');
+  const newId = runId();
+  advance(32); release('KeyR');
+  assert.equal(runId(),newId,'Holding does not repeat');
   const hiddenTime = ctrl.engine.timeMs;
   document.hidden = true; documentEvents.get('visibilitychange')();
   assert.equal(frames.size, 0, 'Hidden tab must stop the frame loop');
@@ -82,14 +96,23 @@ try {
       ctrl.engine.grid[y] = Array.from({ length: 10 }, (_, x) => x === 4 ? null : { id: 'T', lockedAt: 0 });
     }
     ctrl.engine.active = { id: 'I', x: 2, y: 20, rot: 1, lastKick: 0 };
+    const spawnX = ctrl.engine.peekNext(1)[0] === 'O' ? 4 : 3;
     ctrl.engine.hardDrop();
+    advance(3);
+    tap(rows === 1 ? 'ArrowLeft' : 'ArrowRight');
+    if (rows === 4) tap('ArrowRight');
     assert.deepEqual(useTris.getState().clearFeedback, rows === 1
       ? { label: 'SINGLE', gain: 100 } : { label: 'QUAD', gain: 800 });
-    advance(60);
+    advance(10);
+    assert.equal(ctrl.engine.active.x,spawnX+(rows === 1 ? -1 : 2),'Taps during a clear apply once to the next piece');
+    advance(50);
     assert.equal(useTris.getState().clearFeedback, null, 'Score label expires without waiting for another input');
   }
   ctrl.quit();
-  useTris.getState().patch({mode:'sprint'});
+  let savedMode;
+  globalThis.localStorage.setItem = (key,value) => { if (key === 'fallingblocks-mode') savedMode = value; };
+  useTris.getState().selectMode('sprint');
+  assert.equal(savedMode,'sprint');
   ctrl.start(); advance(25);
   assert.equal(useTris.getState().pieces,0);
   ctrl.engine.holdPiece(); advance(4);
@@ -111,7 +134,9 @@ try {
   assert.equal(finished.records.sprintBestMs,45000);
   assert.equal(finished.lastRun.pieces,1);
   assert.deepEqual(finished.records.sprintSplitsMs.slice(-2),[45000,45000]);
-  ctrl.restart();advance(4);
+  tap('KeyR');
+  assert.equal(ctrl.engine.phase,'playing','Results restart instantly');
+  advance(4);
   assert.equal(useTris.getState().split,null);
   assert.equal(useTris.getState().previousBest,null);
   assert.equal(useTris.getState().postedResult,null);
