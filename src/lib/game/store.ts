@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { EMPTY_RECORDS, loadHistory, loadRecords } from "./records";
+import { EMPTY_RECORDS, loadHistory, loadRecords, type sprintSplit } from "./records";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings";
 import type { GameMode, Overlay, Phase, PieceId, Records, RunRecord, Settings } from "./types";
 
@@ -26,8 +26,8 @@ export type HudState = {
   next: PieceId[];
   combo: number;
   b2b: boolean;
-  lastClearLabel: string | null;
-  clearFeedbackTop: number;
+  clearFeedback: { label: string; gain: number } | null;
+  split: ReturnType<typeof sprintSplit>;
   levelToast: number | null;
   newBest: boolean;
   records: Records;
@@ -71,8 +71,8 @@ export const useTris = create<HudState & Actions>((set, get) => ({
   next: [],
   combo: -1,
   b2b: false,
-  lastClearLabel: null,
-  clearFeedbackTop: 95,
+  clearFeedback: null,
+  split: null,
   levelToast: null,
   newBest: false,
   records: bootRecords,

@@ -11,7 +11,26 @@ try {
   const require = createRequire(import.meta.url);
   const { Engine } = require(join(out, 'engine.js'));
   const { DEFAULT_SETTINGS } = require(join(out, 'settings.js'));
-  const { EMPTY_RECORDS, applyRun, loadRecords } = require(join(out, 'records.js'));
+  const { EMPTY_RECORDS, applyRun, loadRecords, sprintSplit } = require(join(out, 'records.js'));
+  const counter = new Engine(DEFAULT_SETTINGS);
+  counter.start();
+  assert.equal(counter.pieces,0);
+  assert.equal(counter.holdPiece(),true);
+  assert.equal(counter.pieces,0);
+  counter.hardDrop();
+  assert.equal(counter.pieces,1);
+  assert.equal(counter.holdPiece(),true);
+  assert.equal(counter.pieces,1);
+  counter.hardDrop();
+  assert.equal(counter.pieces,2);
+  counter.restart();
+  for (let i=0;i<1800 && !counter.pieces;i++) counter.step(1/60,false);
+  assert.equal(counter.pieces,1,'Gravity placement counts once');
+  counter.restart();
+  let drops = 0;
+  while (counter.phase === 'playing' && drops < 20) { counter.hardDrop(); drops++; }
+  assert.equal(counter.phase,'over');
+  assert.equal(counter.pieces,drops,'A blocked spawn adds no placement');
   const makeClear = (mode, initialLines, rows) => {
     const engine = new Engine(DEFAULT_SETTINGS);
     engine.mode = mode;
@@ -66,8 +85,19 @@ try {
   result = applyRun(result.records, { ...run, timeMs: 80000 }, 'sprint');
   assert.equal(result.flags.sprint, true);
   assert.equal(loadRecords('sprint').sprintBestMs, 80000);
+  assert.equal(sprintSplit(EMPTY_RECORDS, 10, 13000), null);
+  assert.deepEqual(sprintSplit(result.records, 10, 13000), {deltaMs:-7000,estimated:true});
+  const splitsMs = Array.from({length:40}, (_,i)=>(i+1)*1500);
+  splitsMs[2] = splitsMs[1] = 3900;
+  result = applyRun(result.records, {...run,timeMs:60000,splitsMs},'sprint');
+  splitsMs.length = 0;
+  assert.deepEqual(sprintSplit(loadRecords('sprint'),2,4300), {deltaMs:400,estimated:false});
+  assert.deepEqual(sprintSplit(loadRecords('sprint'),3,3300), {deltaMs:-600,estimated:false});
+  assert.deepEqual(sprintSplit(result.records,42,59500), {deltaMs:-500,estimated:false});
+  result = applyRun(result.records, {...run,completed:false,timeMs:4000},'sprint');
+  assert.equal(result.records.sprintSplitsMs[2],3900);
   applyRun(EMPTY_RECORDS, run);
   assert.equal(loadRecords().highScore, 1200);
-  assert.equal(loadRecords('sprint').sprintBestMs, 80000);
+  assert.equal(loadRecords('sprint').sprintBestMs, 60000);
   console.log('Passed: sprint finish/overshoot, timer, pause, restart, endless progression, record persistence and mode isolation.');
 } finally { rmSync(out, { recursive: true, force: true }); }

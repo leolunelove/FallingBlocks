@@ -938,23 +938,29 @@
 }
 @keyframes opening-copy { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes opening-chrome { from { opacity: 0; } to { opacity: 1; } }
-/* Compact feedback stays beside the cleared rows, not the centre of play. */
+/* Feedback stays in the left rail, outside the canvas and its landing guide. */
+.clear-region {
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+  text-align: right;
+}
 .clear-feedback {
-  position: absolute; left: 50%; z-index: 4; pointer-events: none;
-  max-width: calc(100% - 16px); padding: 4px 7px; border-radius: 4px;
-  background: #18192fd9; color: #deddfb;
-  font: 500 11px/1.4 var(--font-mono); text-align: center;
-  transform: translate(-50%, -100%);
+  color: #c5c3df;
+  font: 500 11px/1.45 var(--font-display);
   animation: clear-feedback 900ms ease-out both;
 }
-@keyframes clear-feedback {
-  0% { opacity: 0; transform: translate(-50%, calc(-100% + 3px)); }
-  15%, 65% { opacity: 1; transform: translate(-50%, -100%); }
-  100% { opacity: 0; transform: translate(-50%, calc(-100% - 6px)); }
+.clear-feedback strong {
+  display: block;
+  font: 600 22px/1.25 var(--font-display);
+  letter-spacing: -.035em;
+  color: #d1ceff;
 }
-.motion-reduced .clear-feedback { animation: none; }
-@media (prefers-reduced-motion: reduce) { .clear-feedback { animation: none; } }
-
+@keyframes clear-feedback {
+  0% { opacity: 0; transform: translateY(3px); }
+  12%, 72% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
 /* Two predictable rows: movement above, rotation and a distinct drop below. */
 .touch-bar { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
 .touch-btn {
@@ -1400,4 +1406,43 @@ button:focus-visible { outline: 2px solid #e0dbff; outline-offset: 3px; }
   .touch-rotCW { grid-area: 1/5; }
   .touch-rot180 { grid-area: 2/4; }
   .touch-hard { grid-area: 2/5; margin: 0; }
+}
+
+/* Keep the sprint clock stable while the hundredths change. */
+.sprint-clock { color: #d1ceff; font-size: 35px; font-weight: 600; white-space: nowrap; }
+.sprint-split .stat-num { font-size: 19px; line-height: 1.6; white-space: nowrap; }
+.sprint-split[data-direction="Ahead"] .stat-num { color: #ade1ba; }
+.sprint-split[data-direction="Behind"] .stat-num { color: #ffc6a5; }
+.rail-left .stat-row .slot-label { white-space: nowrap; }
+@media (min-width: 861px) {
+  .rail-left .sprint-row { grid-template-columns: 80px 84px; gap: 14px; }
+  .sprint-row .stat-num { font-size: 24px; }
+  .sprint-row .sprint-split .stat-num { font-size: 18px; line-height: 1.46; }
+}
+@media (max-height: 590px) {
+  .sprint-clock { font-size: 28px; }
+  .sprint-split .stat-num { font-size: 16px; line-height: 1.38; }
+}
+@media (max-width: 860px), (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .clear-region { text-align: center; }
+  .clear-feedback { font-size: 9px; line-height: 1.25; overflow-wrap: anywhere; }
+  .clear-feedback strong { font-size: 14px; margin-top: 3px; }
+  .mobile-stats.sprint-stats { align-items: baseline; }
+  .mobile-stats .sprint-clock { font-size: clamp(19px, 5vw, 24px); }
+  .mobile-stats .sprint-split .stat-num { font-size: 14px; line-height: 1.1; }
+  .mobile-stats.sprint-stats .slot-label { white-space: nowrap; }
+}
+@media (max-width:860px) {
+  .mobile-stats.sprint-stats { grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 4px; }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) and (min-width:520px) {
+  .mobile-stats.sprint-stats { grid-template-columns: auto auto; gap: 8px 14px; }
+  .mobile-stats.sprint-stats .sprint-clock { font-size: 21px; }
+  .rail-left { gap: 9px; }
+  .mobile-stats.sprint-stats .slot-label { font-size: 9px; }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) and (max-width:680px) {
+  .mobile-stats.sprint-stats { gap: 6px; }
+  .mobile-stats.sprint-stats .stat-num { font-size: 13px; }
+  .mobile-stats.sprint-stats .sprint-clock { font-size: 17px; }
 }

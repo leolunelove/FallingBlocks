@@ -16,6 +16,7 @@ export function TrisApp() {
   const mode = useTris((s) => s.mode);
   const phase = useTris((s) => s.phase);
   const score = useTris((s) => s.score);
+  const pieces = useTris((s) => s.pieces);
   const lines = useTris((s) => s.lines);
   const level = useTris((s) => s.level);
   const hold = useTris((s) => s.hold);
@@ -42,6 +43,7 @@ export function TrisApp() {
   const nextShown = settings.showNext ? next.slice(0, settings.nextCount) : [];
 
   const ready = phase === "ready";
+  const sprint = mode === "sprint";
   const modalOpen = !!overlay || phase === "paused" || phase === "over";
   const { bindings } = settings;
   const key = (a: keyof typeof bindings) => bindings[a][0] ? codeLabel(bindings[a][0]) : "—";
@@ -79,24 +81,30 @@ export function TrisApp() {
             </div>
           </section>
           <section className="stat-block">
-            <p className="slot-label">
-              Score
-              {newBest && phase !== "ready" ? <span className="best-inline">NEW BEST</span> : null}
-            </p>
-            <p className="stat-num stat-score">{formatScore(score)}</p>
-            {mode === "sprint" ? <p className="stat-sub">BEST {records.sprintBestMs ? formatSprintTime(records.sprintBestMs) : "—"}</p> : records.highScore > 0 ? <p className="stat-sub">BEST {formatScore(records.highScore)}</p> : null}
+            {sprint ? <>
+              <p className="slot-label">Time</p>
+              <SprintClock />
+              <p className="stat-sub">BEST {records.sprintBestMs ? formatSprintTime(records.sprintBestMs) : "—"}</p>
+            </> : <>
+              <p className="slot-label">Score {newBest && !ready && <span className="best-inline">NEW BEST</span>}</p>
+              <p className="stat-num stat-score">{formatScore(score)}</p>
+              {records.highScore > 0 && <p className="stat-sub">BEST {formatScore(records.highScore)}</p>}
+            </>}
           </section>
-          <div className="stat-row">
-            <section>
-              <p className="slot-label">Level</p>
-              <p className="stat-num">{String(level).padStart(2, "0")}</p>
-            </section>
-            <section>
-              <p className="slot-label">Lines</p>
-              <p className="stat-num">{mode === "sprint" ? `${Math.min(lines, 40)}/40` : String(lines).padStart(3, "0")}</p>
-            </section>
+          <div className={sprint ? "stat-row sprint-row" : "stat-row"}>
+            {sprint ? <>
+              <LinesLeft lines={lines} />
+              <SprintSplit />
+            </> : <>
+              <Stat label="Level" value={String(level).padStart(2, "0")} />
+              <Stat label="Lines" value={String(lines).padStart(3, "0")} />
+            </>}
           </div>
-          <ClockAndPace />
+          <div className={sprint ? "stat-row sprint-row" : "stat-row"}>
+            {sprint ? <Stat label="Score" value={score.toLocaleString("en-US")} /> : <EndlessClock />}
+            <Pace pieces={pieces} />
+          </div>
+          <ClearFeedback />
         </aside>
 
         <div className="well-wrap" ref={stageRef}>
@@ -132,23 +140,23 @@ export function TrisApp() {
         </aside>
       </main>
 
-      <div className="mobile-stats" aria-hidden={ready}>
-        <section>
-          <p className="slot-label">Score</p>
-          <p className="stat-num">{formatScore(score)}</p>
-        </section>
-        <section>
-          <p className="slot-label">Level</p>
-          <p className="stat-num">{String(level).padStart(2, "0")}</p>
-        </section>
-        <section>
-          <p className="slot-label">Lines</p>
-          <p className="stat-num">{mode === "sprint" ? `${Math.min(lines, 40)}/40` : String(lines).padStart(3, "0")}</p>
-        </section>
-        <section>
-          <p className="slot-label">Time</p>
-          <MobileClock />
-        </section>
+      <div className={sprint ? "mobile-stats sprint-stats" : "mobile-stats"} aria-hidden={ready}>
+        {sprint ? <>
+          <section><p className="slot-label">Time</p><SprintClock /></section>
+          <LinesLeft lines={lines} />
+          {records.sprintBestMs ? <>
+            <Stat label="Best" value={formatSprintTime(records.sprintBestMs)} />
+            <SprintSplit />
+          </> : <>
+            <Stat label="Score" value={score.toLocaleString("en-US")} />
+            <Stat label="Pieces" value={pieces} />
+          </>}
+        </> : <>
+          <Stat label="Score" value={formatScore(score)} />
+          <Stat label="Level" value={String(level).padStart(2, "0")} />
+          <Stat label="Lines" value={String(lines).padStart(3, "0")} />
+          <EndlessClock />
+        </>}
       </div>
 
       <TouchBar ctrl={ctrl} />
@@ -158,26 +166,53 @@ export function TrisApp() {
   );
 }
 
-function ClockAndPace() {
-  const time = useTris(s => formatTime(s.timeMs));
-  const pace = useTris(s => s.timeMs > 400 ? (s.pieces / (s.timeMs / 1000)).toFixed(2) : "—");
-  const pieces = useTris(s => s.pieces);
-  return (
-    <div className="stat-row">
-      <section>
-        <p className="slot-label">Time</p>
-        <p className="stat-num">{time}</p>
-      </section>
-      <section>
-        <p className="slot-label">Pace</p>
-        <p className="stat-num">{pace}</p>
-        <p className="stat-sub">{pieces} pcs</p>
-      </section>
-    </div>
-  );
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return <section><p className="slot-label">{label}</p><p className="stat-num">{value}</p></section>;
 }
 
-function MobileClock() {
+function EndlessClock() {
   const time = useTris(s => formatTime(s.timeMs));
-  return <p className="stat-num">{time}</p>;
+  return <Stat label="Time" value={time} />;
+}
+
+function Pace({ pieces }: { pieces: number }) {
+  const pace = useTris(s => s.pieces && s.timeMs > 0 ? (s.pieces * 1000 / s.timeMs).toFixed(2) : "—");
+  return <section>
+    <p className="slot-label">Pace</p>
+    <p className="stat-num">{pace}</p>
+    <p className="stat-sub">{pieces} {pieces === 1 ? "pc" : "pcs"}</p>
+  </section>;
+}
+
+function SprintClock() {
+  const time = useTris(s => formatSprintTime(s.timeMs));
+  return <p className="stat-num sprint-clock">{time}</p>;
+}
+
+function LinesLeft({ lines }: { lines: number }) {
+  return <Stat label="Lines left" value={Math.max(0, 40 - lines)} />;
+}
+
+function SprintSplit() {
+  const split = useTris(s => s.split);
+  if (!split) return <Stat label="Vs best" value="—" />;
+  const seconds = Math.round(Math.abs(split.deltaMs) / 10) / 100;
+  const direction = seconds === 0 ? "Even" : split.deltaMs < 0 ? "Ahead" : "Behind";
+  return <section className="sprint-split" data-direction={direction}>
+    <p className="slot-label">{direction}</p>
+    <p className="stat-num">
+      {split.estimated && <span aria-label="Estimated">≈</span>}{seconds.toFixed(2)}s
+    </p>
+  </section>;
+}
+
+function ClearFeedback() {
+  const feedback = useTris(s => s.phase === "playing" ? s.clearFeedback : null);
+  const serial = useTris(s => s.clearSerial);
+  return <div className="clear-region" role="status" aria-atomic="true">
+    {feedback && <div className="clear-feedback" key={serial}>
+      <span>{feedback.label}</span>
+      <strong>+{feedback.gain}</strong>
+    </div>}
+  </div>;
 }

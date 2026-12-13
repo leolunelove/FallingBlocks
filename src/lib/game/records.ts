@@ -71,7 +71,7 @@ export type BestFlags = {
 
 export function applyRun(
   records: Records,
-  run: { score: number; timeMs: number; level: number; lines: number; completed?: boolean },
+  run: { score: number; timeMs: number; level: number; lines: number; completed?: boolean; splitsMs?: number[] },
   mode: GameMode = "endless",
 ): { records: Records; flags: BestFlags } {
   const flags: BestFlags = {
@@ -84,6 +84,7 @@ export function applyRun(
   const next: Records = {
     version: RECORDS_VERSION,
     sprintBestMs: flags.sprint ? run.timeMs : records.sprintBestMs,
+    sprintSplitsMs: flags.sprint ? run.splitsMs?.slice(0, 40) : records.sprintSplitsMs,
     highScore: Math.max(records.highScore, run.score),
     longestMs: Math.max(records.longestMs, run.timeMs),
     highestLevel: Math.max(records.highestLevel, run.level),
@@ -91,4 +92,14 @@ export function applyRun(
   };
   if (Object.values(flags).some(Boolean)) saveRecords(next, mode);
   return { records: next, flags };
+}
+
+// Compare at the last clear. Older records only have a finish time.
+export function sprintSplit(records: Records, lines: number, timeMs: number) {
+  if (!records.sprintBestMs || lines < 1) return null;
+  const milestone = Math.min(40, lines);
+  const split = records.sprintSplitsMs?.[milestone - 1];
+  const estimated = !Number.isFinite(split) && milestone < 40;
+  const target = estimated ? records.sprintBestMs * milestone / 40 : split ?? records.sprintBestMs;
+  return { deltaMs: timeMs - target, estimated };
 }

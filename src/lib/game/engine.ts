@@ -431,7 +431,6 @@ export class Engine {
     this.lowestY = piece.y;
     this.pendingTSpin = "none";
     this.lastHard = false;
-    this.pieces += 1;
     if (!this.fits(this.pieceCells(piece))) {
       const cells = this.pieceCells(piece);
       this.place(piece);
@@ -464,6 +463,7 @@ export class Engine {
     if (!p) return;
     const cells = this.pieceCells(p);
     this.place(p);
+    this.pieces += 1;
     this.landFlash = { cells, t: 1 };
     this.emit({ type: "lock", cells, hard: this.lastHard });
     this.lastHard = false;

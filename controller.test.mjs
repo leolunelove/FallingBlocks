@@ -75,7 +75,7 @@ try {
   assert.equal(ctrl.engine.timeMs, hiddenTime, 'Returning must not advance the paused clock');
   ctrl.resume(); advance();
   assert.ok(ctrl.engine.timeMs > pausedTime);
-  // Clear feedback follows the top cleared row, including multi-line clears.
+  // Feedback is independent of the board geometry and expires while idle.
   for (const rows of [1, 4]) {
     ctrl.restart();
     for (let y = 40 - rows; y < 40; y++) {
@@ -83,15 +83,38 @@ try {
     }
     ctrl.engine.active = { id: 'I', x: 2, y: 20, rot: 1, lastKick: 0 };
     ctrl.engine.hardDrop();
-    assert.equal(useTris.getState().clearFeedbackTop, rows === 1 ? 95 : 82.5);
-    assert.match(useTris.getState().lastClearLabel, / · \+\d+$/);
+    assert.deepEqual(useTris.getState().clearFeedback, rows === 1
+      ? { label: 'SINGLE', gain: 100 } : { label: 'QUAD', gain: 800 });
     advance(60);
-    assert.equal(useTris.getState().lastClearLabel, null, 'Score label expires without waiting for another input');
+    assert.equal(useTris.getState().clearFeedback, null, 'Score label expires without waiting for another input');
   }
+  ctrl.quit();
+  useTris.getState().patch({mode:'sprint'});
+  ctrl.start(); advance(25);
+  assert.equal(useTris.getState().pieces,0);
+  ctrl.engine.holdPiece(); advance(4);
+  assert.equal(useTris.getState().pieces,0,'Holding does not place a piece');
+  ctrl.engine.hardDrop(); advance(4);
+  assert.equal(useTris.getState().pieces,1);
+  ctrl.restart(); advance(4);
+  ctrl.engine.lines = 38;
+  ctrl.engine.timeMs = 45000;
+  for (let y = 38; y < 40; y++) {
+    ctrl.engine.grid[y] = Array.from({length:10}, (_,x) => x === 4 ? null : {id:'T',lockedAt:0});
+  }
+  ctrl.engine.active = {id:'I',x:2,y:20,rot:1,lastKick:0};
+  ctrl.engine.hardDrop(); advance(10);
+  const finished = useTris.getState();
+  assert.equal(finished.newBest,true);
+  assert.equal(finished.lastRun.pieces,1);
+  assert.deepEqual(finished.records.sprintSplitsMs.slice(-2),[45000,45000]);
+  ctrl.restart();advance(4);
+  assert.equal(useTris.getState().split,null);
+  assert.equal(finished.records.sprintSplitsMs.length,40,'Restart preserves the best splits');
   ctrl.quit(); advance(60);
   const quitPaints = paints; advance(120);
   assert.equal(paints, quitPaints, 'Quit must return to an idle board');
   ctrl.destroy(); assert.equal(frames.size, 0);
   assert.equal(windowEvents.size + documentEvents.size, 0);
-  console.log('Passed: rendering lifecycle, stable previews, hidden-tab recovery, row-based score feedback and cleanup.');
+  console.log('Passed: rendering lifecycle, stable previews, hidden-tab recovery, line-clear feedback and cleanup.');
 } finally { rmSync(out, { recursive: true, force: true }); }

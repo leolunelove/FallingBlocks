@@ -2,9 +2,9 @@ import { GameAudio } from "./audio";
 import { Engine } from "./engine";
 import { Input } from "./input";
 import { Juice } from "./juice";
-import { applyRun, appendHistory, loadRecords } from "./records";
+import { applyRun, appendHistory, loadRecords, sprintSplit } from "./records";
 import { Renderer } from "./renderer";
-import { COLS, HIDDEN_ROWS, VISIBLE_ROWS } from "./types";
+import { COLS, VISIBLE_ROWS } from "./types";
 import { clearLabel, useTris } from "./store";
 import type { Settings } from "./types";
 
@@ -47,7 +47,7 @@ export function createController(opts: {
   let renderDirty = true;
   let labelTimer = 0;
   let toastTimer = 0;
-  let lastBestScore = useTris.getState().records.highScore;
+  const splitsMs: number[] = [];
   let bestCrossMs: number | null = null;
   let rankedTicket: Promise<unknown> = Promise.resolve();
 
@@ -103,20 +103,16 @@ export function createController(opts: {
       audio.lineClear(e.event.lines, difficult);
       if (e.event.combo >= 1) audio.combo(e.event.combo);
       const label = clearLabel(e.event.kind, e.event.b2b, e.event.combo);
-      const row = Math.min(...engine.clearing) - HIDDEN_ROWS;
+      // A double, triple or quad reaches several milestones on the same lock.
+      if (engine.mode === "sprint") {
+        while (splitsMs.length < Math.min(engine.lines, 40)) splitsMs.push(engine.timeMs);
+      }
       useTris.getState().patch({
-        lastClearLabel: `${label ? `${label} · ` : ""}+${e.event.scoreGain}`,
-        clearFeedbackTop: Math.max(8, Math.min(95, (row + 0.5) / VISIBLE_ROWS * 100)),
+        clearFeedback: { label, gain: e.event.scoreGain },
+        split: engine.mode === "sprint" ? sprintSplit(useTris.getState().records, engine.lines, engine.timeMs) : null,
         clearSerial: useTris.getState().clearSerial + 1,
       });
       labelTimer = 0.9;
-      if (engine.mode === "endless" && engine.score > lastBestScore && lastBestScore > 0) {
-        const rec = useTris.getState().records;
-        if (engine.score > rec.highScore) {
-          useTris.getState().patch({ newBest: true });
-          audio.newBest();
-        }
-      }
     }
     if (e.type === "level") {
       audio.levelUp();
@@ -135,8 +131,10 @@ export function createController(opts: {
         level: engine.level,
         lines: engine.lines,
         completed: e.completed,
+        splitsMs,
       }, engine.mode);
-      lastBestScore = records.highScore;
+      const newBest = engine.mode === "sprint" ? flags.sprint : flags.score;
+      const alreadyCelebrated = useTris.getState().newBest;
       const pieces = engine.pieces;
       const pps = engine.timeMs > 0 ? pieces / (engine.timeMs / 1000) : 0;
       const history = appendHistory({
@@ -160,11 +158,11 @@ export function createController(opts: {
         bestCrossMs,
         completed: !!e.completed,
         deathReason: e.completed ? null : e.reason,
-        newBest: engine.mode === "sprint" ? flags.sprint : flags.score && engine.score > 0,
+        newBest,
         overlay: null,
       });
       autoSubmitScore(useTris.getState().rankedRunId, history[0], rankedTicket);
-      if (engine.mode === "sprint" ? flags.sprint : flags.score) audio.newBest();
+      if (newBest && !alreadyCelebrated) audio.newBest();
       syncHud(true);
     }
     if (e.type === "start") {
@@ -182,14 +180,15 @@ export function createController(opts: {
       useTris.getState().patch({
         newBest: false,
         completed: false,
-        lastClearLabel: null,
+        clearFeedback: null,
         levelToast: null,
         overlay: null,
         deathReason: null,
         pieces: 0,
         bestCrossMs: null,
+        split: null,
       });
-      lastBestScore = useTris.getState().records.highScore;
+      splitsMs.length = 0;
       bestCrossMs = null;
       syncHud(true);
     }
@@ -197,8 +196,7 @@ export function createController(opts: {
       const rec = useTris.getState().records;
       if (e.total > rec.highScore && rec.highScore > 0 && bestCrossMs == null) {
         bestCrossMs = engine.timeMs;
-      }
-      if (e.total > rec.highScore && rec.highScore > 0 && !useTris.getState().newBest) {
+        audio.newBest();
         useTris.getState().patch({ newBest: true, bestCrossMs });
       }
     }
@@ -237,7 +235,7 @@ export function createController(opts: {
     juice.update(dt);
     if (labelTimer > 0) {
       labelTimer -= dt;
-      if (labelTimer <= 0) useTris.getState().patch({ lastClearLabel: null });
+      if (labelTimer <= 0) useTris.getState().patch({ clearFeedback: null });
     }
     if (toastTimer > 0) {
       toastTimer -= dt;
@@ -418,7 +416,8 @@ export function createController(opts: {
       timeMs: 0,
       hold: null,
       next: engine.peekNext(6),
-      lastClearLabel: null,
+      split: null,
+      clearFeedback: null,
       levelToast: null,
       newBest: false,
     });

@@ -1,3 +1,4 @@
+import { restoreOverlayFocus } from "./overlayFocus";
 import { Icon } from "./Icon";
 import { nicknameError } from "@/lib/game/nickname";
 import { useEffect, useRef, useState } from "react";
@@ -17,7 +18,7 @@ export function Leaderboard() {
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
-    return () => { if (previous?.isConnected) previous.focus(); };
+    return () => restoreOverlayFocus(previous);
   }, []);
   useEffect(() => {
     const abort = new AbortController();

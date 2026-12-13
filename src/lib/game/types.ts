@@ -87,6 +87,8 @@ export type Records = {
   version: number;
   highScore: number;
   sprintBestMs?: number;
+  // Time at each line of the fastest completed run, indexed from zero.
+  sprintSplitsMs?: number[];
   longestMs: number;
   highestLevel: number;
   mostLines: number;

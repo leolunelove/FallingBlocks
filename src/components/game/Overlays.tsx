@@ -8,12 +8,7 @@ import { formatScore, formatTime, formatSprintTime, useTris, type SettingsTab } 
 
 import type { Action, Settings } from "@/lib/game/types";
 
-// Returning to play must give Space back to the board, not the menu trigger.
-function restoreOverlayFocus(previous: HTMLElement | null) {
-  if (useTris.getState().phase === "playing") {
-    document.querySelector<HTMLCanvasElement>("canvas.playfield")?.focus({ preventScroll: true });
-  } else if (previous?.isConnected) previous.focus({ preventScroll: true });
-}
+import { restoreOverlayFocus } from "./overlayFocus";
 
 function EndRunFrame({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -48,7 +43,6 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
   const phase = useTris((s) => s.phase);
   const mode = useTris((s) => s.mode);
   const completed = useTris((s) => s.completed);
-  const clearSerial = useTris((s) => s.clearSerial);
   const overlay = useTris((s) => s.overlay);
   const score = useTris((s) => s.score);
   const lines = useTris((s) => s.lines);
@@ -56,19 +50,12 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
   const timeMs = useTris((s) => s.phase === "over" || s.overlay === "results" ? s.timeMs : 0);
   const newBest = useTris((s) => s.newBest);
   const records = useTris((s) => s.records);
-  const lastClearLabel = useTris((s) => s.lastClearLabel);
-  const clearFeedbackTop = useTris((s) => s.clearFeedbackTop);
   const levelToast = useTris((s) => s.levelToast);
   const pieces = useTris((s) => s.pieces);
   const bestCrossMs = useTris((s) => s.bestCrossMs);
   const history = useTris((s) => s.history);
   return (
     <>
-      {lastClearLabel && phase === "playing" ? (
-        <div key={clearSerial} className="clear-feedback" style={{ top: `${clearFeedbackTop}%` }} role="status" aria-atomic="true">
-          {lastClearLabel}
-        </div>
-      ) : null}
       {levelToast && phase === "playing" ? (
         <div className="float-tag float-level" aria-hidden>
           LEVEL {String(levelToast).padStart(2, "0")}
@@ -100,7 +87,7 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
           </div>
           <dl className="end-run-stats">
             <div><dt>Lines</dt><dd>{mode === "sprint" ? `${Math.min(lines, 40)} / 40` : lines}</dd></div>
-            <div><dt>{completed ? "Score" : "Level"}</dt><dd>{completed ? score.toLocaleString("en-US") : level}</dd></div>
+            <div><dt>{completed ? "Score" : mode === "sprint" ? "Lines left" : "Level"}</dt><dd>{completed ? score.toLocaleString("en-US") : mode === "sprint" ? Math.max(0, 40 - lines) : level}</dd></div>
             <div><dt>{completed ? "Pieces" : "Time"}</dt><dd>{completed ? pieces : formatTime(timeMs)}</dd></div>
           </dl>
           <button type="button" className="end-run-primary" onClick={() => ctrl?.restart()}>Play again {restartKeys.length > 0 && <kbd aria-hidden="true">{codesLabel(restartKeys)}</kbd>}</button>
@@ -134,11 +121,11 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
                 <td>{lines}</td>
                 <td>{records.mostLines}</td>
               </tr>
-              <tr>
+              {mode === "endless" && <tr>
                 <th>Level</th>
                 <td>{String(level).padStart(2, "0")}</td>
                 <td>{String(records.highestLevel).padStart(2, "0")}</td>
-              </tr>
+              </tr>}
               <tr>
                 <th>Time</th>
                 <td>{mode === "sprint" ? formatSprintTime(timeMs) : formatTime(timeMs)}</td>
@@ -154,11 +141,10 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
                 <td>{timeMs > 0 ? `${(pieces / (timeMs / 1000)).toFixed(2)} pcs/s` : "—"}</td>
                 <td>—</td>
               </tr>
-              <tr>
-                <th>Best at</th>
-                <td>{bestCrossMs != null ? formatTime(bestCrossMs) : "—"}</td>
-                <td>{bestCrossMs != null ? "passed" : "missed"}</td>
-              </tr>
+              {newBest && <tr>
+                <th>Record</th>
+                <td colSpan={2}>{mode === "sprint" ? "New fastest time" : bestCrossMs != null ? `New best at ${formatTime(bestCrossMs)}` : "New personal best"}</td>
+              </tr>}
             </tbody>
           </table>
           {history.length > 0 ? (
@@ -168,8 +154,8 @@ export const PlayOverlays = memo(function PlayOverlays({ ctrl }: { ctrl: Control
                 {history.filter((r) => (r.mode ?? "endless") === mode).slice(0, 5).map((run) => (
                   <li key={run.at}>
                     <span>{formatScore(run.score)}</span>
-                    <span>L{String(run.level).padStart(2, "0")}</span>
-                    <span>{formatTime(run.timeMs)}</span>
+                    <span>{mode === "sprint" ? `${Math.min(40, run.lines)}/40` : `L${String(run.level).padStart(2, "0")}`}</span>
+                    <span>{mode === "sprint" ? formatSprintTime(run.timeMs) : formatTime(run.timeMs)}</span>
                     <span>{run.pps.toFixed(2)}</span>
                   </li>
                 ))}
@@ -201,6 +187,17 @@ const UPDATE_LOG = [
   {
     date: "2026-12-13",
     label: "December 13, 2026",
+    title: "Race your best",
+    changes: [
+      "Sprint puts the timer and lines left first. After each clear, see how far ahead or behind your fastest run you are. Older records use an estimated split based on average pace.",
+      "Pieces and pace count only blocks you place. Run details now agree with the personal best shown at the finish.",
+      "Line-clear points sit beside the board so the landing guide stays visible.",
+      "Space starts a run after you close Settings, How to play, Updates or the Top 10.",
+    ],
+  },
+  {
+    date: "2026-12-13",
+    label: "December 13, 2026",
     title: "A quieter opening",
     changes: [
       "A soft midnight gradient with a fine, still texture dims as you start playing.",
@@ -224,7 +221,7 @@ const UPDATE_LOG = [
 function UpdatesOverlay() {
   return <EndRunFrame>
     <header className="end-run-header"><p className="end-run-mode">FallingBlocks / Changelog</p><h2 id="end-run-title">What’s new<span>?</span></h2></header>
-    <ol className="update-log">{UPDATE_LOG.map(entry => <li key={entry.date}>
+    <ol className="update-log">{UPDATE_LOG.map(entry => <li key={entry.date + entry.title}>
       <time dateTime={entry.date}>{entry.label}</time><h3>{entry.title}</h3>
       <ul>{entry.changes.map(change => <li key={change}>{change}</li>)}</ul>
     </li>)}</ol>
